@@ -10,6 +10,7 @@
     "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker/docker-compose.yml down",
     "infra:clean": "docker compose -f infra/docker/docker-compose.yml down -v --remove-orphans",
+    "db:migrate": "ENV_FILE=.env.docker bash scripts/db-migrate.sh",
     "api": "npm run dev --workspace=backend/api",
     "web": "npm run dev --workspace=frontend/web",
     "lint": "npm run lint --workspaces --if-present",

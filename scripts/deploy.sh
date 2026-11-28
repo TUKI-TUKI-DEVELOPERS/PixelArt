@@ -8,6 +8,16 @@ cd "$(dirname "$0")/.."
 
 COMPOSE=(docker compose --env-file .env.docker.local -f infra/docker/docker-compose.prod.yml)
 
+# Schema first: pending migrations are applied before the new code starts, so
+# it never runs against a database it does not expect. A failed migration
+# stops the deploy here, before anything is rebuilt.
+"${COMPOSE[@]}" up -d postgres
+for _ in $(seq 1 30); do
+  [[ "$(docker inspect -f '{{.State.Health.Status}}' pixelart_postgres 2>/dev/null)" == "healthy" ]] && break
+  sleep 2
+done
+bash scripts/db-migrate.sh
+
 "${COMPOSE[@]}" up -d --build --remove-orphans
 
 echo "Waiting for api and web to become healthy..."

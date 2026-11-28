@@ -51,7 +51,12 @@ docker exec -it pixelart_postgres psql -U pixelart -d pixelart
 
 **Environment files**: `.env.docker` for full-Docker mode, `.env.example` for hybrid mode (localhost hosts). Never commit real secrets.
 
-**Schema changes workflow**: Edit `schemaPixelart.sql` → run `docker compose -f infra/docker/docker-compose.yml down -v --remove-orphans` → restart. The schema only runs on first volume init, so you must drop volumes to re-apply.
+**Schema changes workflow**:
+- **Change:** add an idempotent, additive migration `infra/database/migrations/YYYYMMDD_description.sql` (no BEGIN/COMMIT), and apply the same change in `schemaPixelart.sql`. See `infra/database/migrations/README.md`.
+- **Production:** every deploy runs `scripts/db-migrate.sh` before the new code starts, recording applied files in `schema_migrations`.
+- **Locally:** run `npm run db:migrate` on an existing DB, or drop volumes (`docker compose -f infra/docker/docker-compose.yml down -v --remove-orphans`) to rebuild it from `schemaPixelart.sql`.
+- **CI:** applies every migration on top of a fresh `schemaPixelart.sql`, so non-idempotent migrations fail the PR.
+- **Do not** add new DDL to `seed.ts`.
 
 ## Architecture
 
