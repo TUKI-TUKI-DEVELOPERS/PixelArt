@@ -13,7 +13,11 @@ Every deploy applies the `.sql` files in this folder that production has not see
 
 - **Additive only.** Add columns, tables and enum values; never drop or rename in the same deploy. A rollback restores the previous code, not the previous schema, so the old code must still work against the new schema.
 - **Never edit an applied file.** The runner warns that it changed and skips it. Put the fix in a new file.
-- **Statements Postgres refuses inside a transaction** (`CREATE INDEX CONCURRENTLY`) go alone in a file whose first line is `-- migrate:no-transaction`.
+- **Statements Postgres refuses inside a transaction** (`CREATE INDEX CONCURRENTLY`) go in a file whose first line is `-- migrate:no-transaction`. Each such file holds one index:
+  - first `DROP INDEX CONCURRENTLY IF EXISTS …`, so a retry clears the INVALID index a failed build leaves;
+  - then `CREATE INDEX CONCURRENTLY …`.
+
+  These files run without time limits. Every other migration gives up after 10 s waiting for a lock and 15 min per statement, so it can never hang the site.
 
 ## Run it
 
@@ -24,6 +28,6 @@ A dump is taken before anything is applied. It goes to `~/pre-migration-backups/
 
 ## `archive/`
 
-`archive/` holds the migrations from before this runner existed. They are all applied in production (verified one by one on 2026-11-28) and already part of `schemaPixelart.sql`, so the runner never looks at them. Never move an archived file back here. One of them, `…_editor_code_reentry.sql`, is unsafe to re-run, for two reasons:
+`archive/` holds the migrations from before this runner existed. They are all applied in production (verified one by one on 2026-11-28) and already part of `schemaPixelart.sql`, so the runner never looks at them. Never move an archived file back into `infra/database/migrations/`. One of them, `…_editor_code_reentry.sql`, is unsafe to re-run, for two reasons:
 - it is not idempotent;
 - it sorts before the file that creates its table.

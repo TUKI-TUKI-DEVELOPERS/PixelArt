@@ -23,7 +23,7 @@ if [[ "$postgres_health" != "healthy" ]]; then
   echo "postgres is not healthy (${postgres_health:-no status}); not migrating, not deploying" >&2
   exit 1
 fi
-bash scripts/db-migrate.sh
+POSTGRES_CONTAINER="$postgres_container" bash scripts/db-migrate.sh
 
 "${COMPOSE[@]}" up -d --build --remove-orphans
 

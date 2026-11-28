@@ -19,9 +19,14 @@ trap cleanup EXIT
 sql() { docker exec -i "$CONTAINER" psql -U pixelart -d pixelart -X -tA -c "$1"; }
 
 # Runs the migrator on a migrations dir; its output is kept in $TMP/out.
+# LOCK_TIMEOUT / BACKUP_KEEP are forwarded only when a test sets them, so the
+# script's own defaults are what the other tests exercise.
 migrate() {
-  POSTGRES_CONTAINER="$CONTAINER" ENV_FILE="$TMP/env" MIGRATIONS_DIR="$1" BACKUP_DIR="$TMP/backups" \
-    LOCK_FILE="$TMP/migrate.lock" LOCK_TIMEOUT="${LOCK_TIMEOUT:-10s}" BACKUP_KEEP="${BACKUP_KEEP:-5}" \
+  local overrides=()
+  [[ -n "${LOCK_TIMEOUT:-}" ]] && overrides+=("LOCK_TIMEOUT=$LOCK_TIMEOUT")
+  [[ -n "${BACKUP_KEEP:-}" ]] && overrides+=("BACKUP_KEEP=$BACKUP_KEEP")
+  env POSTGRES_CONTAINER="$CONTAINER" ENV_FILE="$TMP/env" MIGRATIONS_DIR="$1" \
+    BACKUP_DIR="$TMP/backups" LOCK_FILE="$TMP/migrate.lock" ${overrides[@]+"${overrides[@]}"} \
     bash "$ROOT/scripts/db-migrate.sh" > "$TMP/out" 2>&1
 }
 migrate_fails() { ! migrate "$1"; }
@@ -110,16 +115,15 @@ printf -- '-- migrate:no-transaction\nCREATE INDEX CONCURRENTLY IF NOT EXISTS t_
 check "runs a no-transaction migration" migrate "$dir"
 check "the concurrent index exists" query_is "SELECT count(*) FROM pg_indexes WHERE indexname = 't_idx_id'" 1
 
-check "a failing no-transaction migration fails the run" migrate_fails "$(
-  d="$(new_dir no_txn_bad)"
-  printf -- '-- migrate:no-transaction\nCREATE INDEX CONCURRENTLY t_missing_idx ON t_missing (id);\n' > "$d/010_bad_index.sql"
-  printf '%s' "$d")"
+dir="$(new_dir no_txn_bad)"
+printf -- '-- migrate:no-transaction\nCREATE INDEX CONCURRENTLY t_missing_idx ON t_missing (id);\n' > "$dir/010_bad_index.sql"
+check "a failing no-transaction migration fails the run" migrate_fails "$dir"
 check "  … and is not recorded" not_recorded 010_bad_index.sql
 
 # ── 6. backups ───────────────────────────────────────────────────────────────
 check "took a backup before applying" test "$(backup_count)" -ge 1
 backups_before="$(backup_count)"
-migrate "$dir" || true
+migrate "$TMP/no_txn" || true   # fully applied above: nothing pending
 check "no backup when nothing is pending" test "$(backup_count)" -eq "$backups_before"
 
 for n in 1 2 3; do
@@ -147,13 +151,15 @@ check "refuses a file name with unsafe characters" migrate_fails "$dir"
 # exclusive lock: it must give up after LOCK_TIMEOUT instead of queueing
 # every later query on the table behind it.
 docker exec -d "$CONTAINER" psql -U pixelart -d pixelart -c "BEGIN; LOCK TABLE t_a IN ACCESS SHARE MODE; SELECT pg_sleep(20); COMMIT;"
-sleep 1
+lock_held="SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 't_a' AND l.mode = 'AccessShareLock' AND l.granted AND l.pid <> pg_backend_pid()"
+for _ in $(seq 1 50); do [[ "$(sql "$lock_held")" -ge 1 ]] && break; sleep 0.2; done
 dir="$(new_dir locked)"
 printf 'ALTER TABLE t_a ADD COLUMN locked int;\n' > "$dir/030_locked.sql"
 started="$(date +%s)"
 migrate_fails_fast() { LOCK_TIMEOUT=2s migrate_fails "$1"; }
 check "gives up when a table stays locked" migrate_fails_fast "$dir"
 check "  … within seconds, not minutes" test "$(( $(date +%s) - started ))" -lt 15
+check "  … because of the lock timeout" output_has "lock timeout"
 check "  … and records nothing" not_recorded 030_locked.sql
 
 echo

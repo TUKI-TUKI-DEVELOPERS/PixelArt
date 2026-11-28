@@ -6,7 +6,9 @@
 #   schema_migrations, so a failed file leaves no trace and stops the run.
 # - A file whose first line is `-- migrate:no-transaction` runs as-is, for the
 #   few statements Postgres refuses inside a transaction (CREATE INDEX
-#   CONCURRENTLY). Keep such a file to a single statement.
+#   CONCURRENTLY). Keep such a file to one index: DROP INDEX CONCURRENTLY IF
+#   EXISTS, then CREATE INDEX CONCURRENTLY, so a retry cleans up the INVALID
+#   index a failed build leaves behind.
 # - Files must not contain BEGIN/COMMIT; the runner provides the transaction.
 # - Before applying anything, the database is dumped to BACKUP_DIR.
 # - Migrations must be backward compatible (add, never remove or rename): a
@@ -27,8 +29,12 @@ BACKUP_KEEP="${BACKUP_KEEP:-5}"
 # an ALTER wait behind a long query: it would queue every later query on that
 # table. Fail fast instead; the deploy stops and can simply be retried.
 LOCK_TIMEOUT="${LOCK_TIMEOUT:-10s}"
+# Upper bound for one transactional migration; a data backfill that needs
+# longer should be split into batches rather than raise this.
 STATEMENT_TIMEOUT="${STATEMENT_TIMEOUT:-15min}"
-LOCK_FILE="${LOCK_FILE:-/tmp/pixelart-db-migrate.lock}"
+# Private to the deploy user (XDG_RUNTIME_DIR is /run/user/<uid> over SSH).
+LOCK_FILE="${LOCK_FILE:-${XDG_RUNTIME_DIR:-$HOME}/pixelart-db-migrate.lock}"
+LOCK_WAIT_SECONDS="${LOCK_WAIT_SECONDS:-300}"
 
 log() { printf '[migrate] %s\n' "$*"; }
 
@@ -49,16 +55,27 @@ file_checksum() {
 pg_user="$(env_value POSTGRES_USER)"; pg_user="${pg_user:-pixelart}"
 pg_db="$(env_value POSTGRES_DB)"; pg_db="${pg_db:-pixelart}"
 
-psql_exec() {
+# psql_with_limits <lock_timeout> <statement_timeout> <psql args…>
+psql_with_limits() {
+  local lock_limit="$1" statement_limit="$2"
+  shift 2
   docker exec -i \
-    -e PGOPTIONS="-c client_min_messages=warning -c lock_timeout=${LOCK_TIMEOUT} -c statement_timeout=${STATEMENT_TIMEOUT}" \
+    -e PGOPTIONS="-c client_min_messages=warning -c lock_timeout=${lock_limit} -c statement_timeout=${statement_limit}" \
     "$POSTGRES_CONTAINER" psql -U "$pg_user" -d "$pg_db" -X -q -v ON_ERROR_STOP=1 "$@"
 }
+psql_exec() { psql_with_limits "$LOCK_TIMEOUT" "$STATEMENT_TIMEOUT" "$@"; }
+# CREATE INDEX CONCURRENTLY never blocks reads or writes but waits for older
+# transactions; a timeout would only abort it halfway and leave an INVALID
+# index behind. No-transaction files therefore run without limits.
+psql_unlimited() { psql_with_limits 0 0; }
 
-# One run at a time on this host (overlapping deploys, a manual run).
+# One run at a time on this host (overlapping deploys, a manual run). The
+# second run waits up to LOCK_WAIT_SECONDS for the first, then gives up.
 if command -v flock >/dev/null 2>&1; then
   exec 8>"$LOCK_FILE"
-  flock -w 300 8 || { log "another migration run is still going; giving up"; exit 1; }
+  flock -w "$LOCK_WAIT_SECONDS" 8 || { log "another migration run is still going; giving up"; exit 1; }
+else
+  log "WARNING: flock is not installed; overlapping runs are not prevented on this host"
 fi
 
 psql_exec <<'SQL'
@@ -108,9 +125,11 @@ backup="$BACKUP_DIR/pre-migration-$(date +%Y%m%d-%H%M%S)-$$.dump"
 docker exec "$POSTGRES_CONTAINER" pg_dump -U "$pg_user" -d "$pg_db" -Fc --lock-wait-timeout="$LOCK_TIMEOUT" > "$backup"
 [[ -s "$backup" ]] || { log "the backup is empty; nothing was applied"; exit 1; }
 log "backup: $backup"
-# Keep only the newest BACKUP_KEEP pre-migration dumps.
+# Keep only the newest BACKUP_KEEP pre-migration dumps (newest by mtime; the
+# names are generated here and never contain spaces).
+# shellcheck disable=SC2012
 while IFS= read -r old; do rm -f -- "$old"; done \
-  < <(find "$BACKUP_DIR" -maxdepth 1 -name 'pre-migration-*.dump' | sort -r | tail -n +"$((BACKUP_KEEP + 1))")
+  < <(ls -1t "$BACKUP_DIR"/pre-migration-*.dump 2>/dev/null | tail -n +"$((BACKUP_KEEP + 1))")
 
 for i in "${!pending[@]}"; do
   file="${pending[$i]}"
@@ -118,7 +137,7 @@ for i in "${!pending[@]}"; do
   sum="${pending_sums[$i]}"
   log "applying ${name}"
   if head -n 1 "$file" | grep -q -- '-- migrate:no-transaction'; then
-    psql_exec < "$file"
+    psql_unlimited < "$file"
     psql_exec -c "INSERT INTO schema_migrations (filename, checksum) VALUES ('${name}', '${sum}')"
   else
     {
