@@ -175,32 +175,47 @@ describe('PaymentsService.reviewPayment', () => {
   it('approves a pending proof with an atomic PENDING guard', async () => {
     const h = createReviewHarness('PENDING');
 
-    await expect(h.service.reviewPayment(41, 'APPROVE')).resolves.toEqual({ status: 'APPROVED' });
+    await expect(h.service.reviewPayment(41, 'APPROVE', 8)).resolves.toEqual({ status: 'APPROVED' });
 
     const [approveSql, approveParams] = h.dataSource.query.mock.calls[0];
     expect(approveSql).toMatch(/UPDATE payment_proofs SET status = 'APPROVED'/);
     expect(approveSql).toMatch(/AND status = 'PENDING'/);
-    expect(approveParams).toEqual([41]);
+    expect(approveParams).toEqual([41, 8]);
+  });
+
+  it('records the reviewing admin instead of a fixed user id', async () => {
+    const approval = createReviewHarness('PENDING');
+    await approval.service.reviewPayment(41, 'APPROVE', 8);
+    const [approveSql, approveParams] = approval.dataSource.query.mock.calls[0];
+    expect(approveSql).toMatch(/reviewed_by_user_id = \$2/);
+    expect(approveParams).toEqual([41, 8]);
+
+    const rejection = createReviewHarness('PENDING');
+    await expect(rejection.service.reviewPayment(41, 'REJECT', 8, 'Voucher no válido'))
+      .resolves.toEqual({ status: 'REJECTED', rejectionReason: 'Voucher no válido' });
+    const [rejectSql, rejectParams] = rejection.dataSource.query.mock.calls[0];
+    expect(rejectSql).toMatch(/reviewed_by_user_id = \$3/);
+    expect(rejectParams).toEqual([41, 'Voucher no válido', 8]);
   });
 
   it('treats a repeated approval as already reviewed without writing again', async () => {
     const h = createReviewHarness('APPROVED');
 
-    await expect(h.service.reviewPayment(41, 'APPROVE')).resolves.toEqual({ status: 'APPROVED', alreadyReviewed: true });
+    await expect(h.service.reviewPayment(41, 'APPROVE', 8)).resolves.toEqual({ status: 'APPROVED', alreadyReviewed: true });
     expect(h.dataSource.query).not.toHaveBeenCalled();
   });
 
   it('treats a repeated rejection as already reviewed without writing again', async () => {
     const h = createReviewHarness('REJECTED');
 
-    await expect(h.service.reviewPayment(41, 'REJECT', 'Voucher no válido')).resolves.toEqual({ status: 'REJECTED', alreadyReviewed: true });
+    await expect(h.service.reviewPayment(41, 'REJECT', 8, 'Voucher no válido')).resolves.toEqual({ status: 'REJECTED', alreadyReviewed: true });
     expect(h.dataSource.query).not.toHaveBeenCalled();
   });
 
   it('refuses to reject a proof that was already approved', async () => {
     const h = createReviewHarness('APPROVED');
 
-    await expect(h.service.reviewPayment(41, 'REJECT', 'Voucher no válido')).rejects.toThrow('El voucher ya fue revisado');
+    await expect(h.service.reviewPayment(41, 'REJECT', 8, 'Voucher no válido')).rejects.toThrow('El voucher ya fue revisado');
     expect(h.dataSource.query).not.toHaveBeenCalled();
   });
 
@@ -211,7 +226,7 @@ describe('PaymentsService.reviewPayment', () => {
       .mockResolvedValueOnce({ id: 12, orderId: 41, status: 'APPROVED' });
     h.dataSource.query.mockResolvedValueOnce([[], 0]);
 
-    await expect(h.service.reviewPayment(41, 'APPROVE')).resolves.toEqual({ status: 'APPROVED', alreadyReviewed: true });
+    await expect(h.service.reviewPayment(41, 'APPROVE', 8)).resolves.toEqual({ status: 'APPROVED', alreadyReviewed: true });
     expect(h.dataSource.query).toHaveBeenCalledTimes(1);
   });
 
@@ -222,7 +237,7 @@ describe('PaymentsService.reviewPayment', () => {
       .mockResolvedValueOnce(null);
     h.dataSource.query.mockResolvedValueOnce([[], 0]);
 
-    await expect(h.service.reviewPayment(41, 'APPROVE')).rejects.toThrow('No se encontró voucher para esta orden');
+    await expect(h.service.reviewPayment(41, 'APPROVE', 8)).rejects.toThrow('No se encontró voucher para esta orden');
   });
 
   it('refuses when a concurrent rejection wins the PENDING guard of an approval', async () => {
@@ -232,6 +247,6 @@ describe('PaymentsService.reviewPayment', () => {
       .mockResolvedValueOnce({ id: 12, orderId: 41, status: 'REJECTED' });
     h.dataSource.query.mockResolvedValueOnce([[], 0]);
 
-    await expect(h.service.reviewPayment(41, 'APPROVE')).rejects.toThrow('El voucher ya fue revisado');
+    await expect(h.service.reviewPayment(41, 'APPROVE', 8)).rejects.toThrow('El voucher ya fue revisado');
   });
 });

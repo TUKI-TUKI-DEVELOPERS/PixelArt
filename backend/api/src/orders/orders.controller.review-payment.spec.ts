@@ -17,11 +17,22 @@ describe('OrdersAdminController payment review and print asset writes', () => {
     );
     return { controller, order, ordersService, paymentsService, emailService, photobookPdfService, fileStorage, dataSource };
   }
+  const admin = { sub: 8, email: 'admin@pixelart.pe', role: 'ADMIN' as const };
+
+  it('passes the authenticated admin to the payment review', async () => {
+    const h = createHarness();
+
+    await h.controller.reviewPayment('41', { action: 'APPROVE' }, admin);
+    expect(h.paymentsService.reviewPayment).toHaveBeenLastCalledWith(41, 'APPROVE', 8, undefined);
+
+    await h.controller.reviewPayment('41', { action: 'REJECT', rejectionReason: 'Voucher no válido' }, admin);
+    expect(h.paymentsService.reviewPayment).toHaveBeenLastCalledWith(41, 'REJECT', 8, 'Voucher no válido');
+  });
 
   it('runs the approval side effects once for a fresh approval', async () => {
     const h = createHarness();
 
-    await expect(h.controller.reviewPayment('41', { action: 'APPROVE' })).resolves.toEqual({ status: 'APPROVED' });
+    await expect(h.controller.reviewPayment('41', { action: 'APPROVE' }, admin)).resolves.toEqual({ status: 'APPROVED' });
 
     expect(h.ordersService.advanceStatus).toHaveBeenCalledWith(41, 'PAYMENT_VERIFIED', 'Pago aprobado por admin');
     expect(h.emailService.queueOnce).toHaveBeenCalledTimes(1);
@@ -34,7 +45,7 @@ describe('OrdersAdminController payment review and print asset writes', () => {
     const h = createHarness();
     h.paymentsService.reviewPayment.mockResolvedValue({ status: 'APPROVED', alreadyReviewed: true });
 
-    await expect(h.controller.reviewPayment('41', { action: 'APPROVE' })).resolves.toEqual({ status: 'APPROVED', alreadyReviewed: true });
+    await expect(h.controller.reviewPayment('41', { action: 'APPROVE' }, admin)).resolves.toEqual({ status: 'APPROVED', alreadyReviewed: true });
 
     expect(h.ordersService.advanceStatus).toHaveBeenCalledWith(41, 'PAYMENT_VERIFIED', 'Pago aprobado por admin');
     expect(h.emailService.queueOnce).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'PAYMENT_APPROVED_TO_CUSTOMER', orderId: 41 }));
@@ -46,7 +57,7 @@ describe('OrdersAdminController payment review and print asset writes', () => {
     h.paymentsService.reviewPayment.mockResolvedValue({ status: 'APPROVED', alreadyReviewed: true });
     h.ordersService.findById.mockResolvedValue({ ...h.order, status: 'PAYMENT_VERIFIED' });
 
-    await expect(h.controller.reviewPayment('41', { action: 'APPROVE' })).resolves.toEqual({ status: 'APPROVED', alreadyReviewed: true });
+    await expect(h.controller.reviewPayment('41', { action: 'APPROVE' }, admin)).resolves.toEqual({ status: 'APPROVED', alreadyReviewed: true });
 
     expect(h.ordersService.advanceStatus).not.toHaveBeenCalled();
     expect(h.emailService.queue).not.toHaveBeenCalled();
@@ -59,7 +70,7 @@ describe('OrdersAdminController payment review and print asset writes', () => {
     const h = createHarness();
     h.paymentsService.reviewPayment.mockResolvedValue({ status: 'REJECTED', alreadyReviewed: true });
 
-    await h.controller.reviewPayment('41', { action: 'REJECT', rejectionReason: 'Voucher no válido' });
+    await h.controller.reviewPayment('41', { action: 'REJECT', rejectionReason: 'Voucher no válido' }, admin);
 
     expect(h.emailService.queue).not.toHaveBeenCalled();
     expect(h.emailService.queueOnce).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'PAYMENT_REJECTED_TO_CUSTOMER', orderId: 41 }));
