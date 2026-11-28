@@ -6,7 +6,11 @@ import { usePhotoUpload, UploadedPhoto } from "@/hooks/usePhotoUpload";
 import { useWindowSize } from "@/hooks/useWindowSize";
 import { getAssetUrl } from "@/lib/assetUrl";
 import interact from "interactjs";
+import { CircleHelp } from "lucide-react";
 import PhotobookEditorCore from "@/components/photobook/PhotobookEditorCore";
+import PageOrderPanel from "@/components/photobook/PageOrderPanel";
+import EditorGuideModal, { isEditorGuideDismissed } from "@/components/photobook/EditorGuideModal";
+import { reorderPages } from "@/components/photobook/pageOrder";
 import PromoCodeField, { type AppliedPromo } from "@/components/promotions/PromoCodeField";
 import { previewCustomPhotobookPromo, previewPhotobookPromo } from "@/lib/api/photobook";
 import { percentDiscountCents } from "@/lib/utils/price";
@@ -174,6 +178,25 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
   // #12 Zoom modal
   const [zoomPageIdx, setZoomPageIdx] = useState<number | null>(null);
 
+  // "Ordenar páginas" panel
+  const [pageOrderOpen, setPageOrderOpen] = useState(false);
+
+  // Editor guide: opens by itself once per visit as soon as the editor is
+  // entered — on whatever step a saved draft resumes — except the payment
+  // step, unless the visitor asked not to see it again. It waits for the
+  // draft so a draft resuming on the payment step never flashes it. In a
+  // revision the last step saves the revision instead of paying, so the
+  // guide stays available there too.
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [editorReady, setEditorReady] = useState(false);
+  const guideAutoShownRef = useRef(false);
+  const guideAvailable = isRevision || step < steps.length;
+  useEffect(() => {
+    if (!editorReady || guideAutoShownRef.current) return;
+    guideAutoShownRef.current = true;
+    if (guideAvailable && !isEditorGuideDismissed()) setGuideOpen(true);
+  }, [editorReady, guideAvailable]);
+
   // Auto-distribute modal
   const [autoDistributeOpen, setAutoDistributeOpen] = useState(false);
 
@@ -284,7 +307,8 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
           const state = res?.state as Record<string, unknown> | undefined;
           if (state?.editorMode === "CUSTOM_FULL_EDITOR") applyDraftState(state);
         })
-        .catch(() => { /* The authenticated editor stays usable before its first save. */ });
+        .catch(() => { /* The authenticated editor stays usable before its first save. */ })
+        .finally(() => setEditorReady(true));
       return;
     }
 
@@ -304,9 +328,12 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
           if (res?.paymentUrl) { window.location.href = res.paymentUrl as string; return; }
           if (res?.state) applyDraftState(res.state as Record<string, unknown>);
         })
-        .catch(() => { /* si falla, el cliente sigue con el editor vacío, sin romper nada */ });
+        .catch(() => { /* si falla, el cliente sigue con el editor vacío, sin romper nada */ })
+        .finally(() => setEditorReady(true));
       return;
     }
+
+    setEditorReady(true);
 
     // If the user just came from the detail page with an explicit selection,
     // that ALWAYS takes priority over any existing draft.
@@ -612,16 +639,16 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
     });
   }
 
-  // #9 Reorder pages
-  function handleReorderPages(fromIdx: number, toIdx: number) {
-    if (fromIdx === toIdx) return;
-    setPages((prev) => {
-      const copy = [...prev];
-      const [moved] = copy.splice(fromIdx, 1);
-      copy.splice(toIdx, 0, moved);
-      return copy.map((p, i) => ({ ...p, pageNumber: i + 1 }));
-    });
-  }
+  // #9 Reorder pages: applies the full order chosen in the "Ordenar páginas"
+  // panel (original indices by new position). Pages are renumbered 1..n and
+  // their slots and framing travel with them.
+  const applyPageOrder = useCallback((order: number[]) => {
+    setPages((prev) => reorderPages(prev, order));
+    // A mobile slot selection points at a page index that may now hold another page.
+    setSelectedSlotId(null);
+  }, []);
+
+  const openPageOrder = useCallback(() => setPageOrderOpen(true), []);
 
   // interact.js drag
   useEffect(() => {
@@ -847,7 +874,18 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
           ))}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
-            <div style={{ fontSize: "12px", color: "#999" }}>Paso {step}/{steps.length}</div>
+            {guideAvailable && (
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                aria-label={isMobile ? "Ver guía" : undefined}
+                style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, minWidth: isMobile ? 40 : undefined, height: isMobile ? 40 : 32, padding: isMobile ? 0 : "0 12px", borderRadius: 999, border: `1px solid ${ACCENT}40`, background: `${ACCENT}0d`, color: ACCENT, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}
+              >
+                <CircleHelp size={isMobile ? 20 : 15} aria-hidden="true" />
+                {!isMobile && "Ver guía"}
+              </button>
+            )}
+            {!(isMobile && guideAvailable) && <div style={{ fontSize: "12px", color: "#999" }}>Paso {step}/{steps.length}</div>}
           </div>
       </div>
 
@@ -860,7 +898,7 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
               setShowOnlyAvailable, visiblePhotos, placedPhotoIds, totalPages, totalCents,
                   fmtPrice: customEditor ? fmtPriceWithCents : fmtPrice,
               openAutoDistribute, addPage, dupAlert, LAYOUTS, changeLayout, assignPhotoById,
-              handleRemoveFromPage, handleDeletePage, handleDuplicatePage, handleReorderPages,
+              handleRemoveFromPage, handleDeletePage, handleDuplicatePage, openPageOrder,
               setZoomPageIdx, handleSwapSlots, updateSlotPosition, coverUrl, backCoverUrl, mobilePageIdx,
               setMobilePageIdx, selectedSlotId, handleMobileSlotTap, LOW_RES_THRESHOLD, handleMobilePhotoTap,
               temaNombre }}
@@ -1515,6 +1553,28 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
           </div>
         );
       })()}
+
+      {/* "Ordenar páginas" — draft order, applied only on "Aplicar orden" */}
+      {pageOrderOpen && step === 2 && (
+        <PageOrderPanel
+          pages={pages}
+          isMobile={isMobile}
+          accent={ACCENT}
+          onApply={(order) => { applyPageOrder(order); setPageOrderOpen(false); }}
+          onCancel={() => setPageOrderOpen(false)}
+        />
+      )}
+
+      {/* Editor guide */}
+      {guideOpen && guideAvailable && (
+        <EditorGuideModal
+          isMobile={isMobile}
+          fixedPageCount={customEditor}
+          revisionMode={isRevision}
+          accent={ACCENT}
+          onClose={() => setGuideOpen(false)}
+        />
+      )}
 
       {/* #12 Zoom modal — at root level so it covers everything */}
       {zoomPageIdx !== null && pages[zoomPageIdx] && (

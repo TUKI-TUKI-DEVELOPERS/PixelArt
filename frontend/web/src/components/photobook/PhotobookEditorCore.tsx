@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { LayoutGrid } from "lucide-react";
 import PhotobookPreview from "@/components/PhotobookPreview";
 import PhotobookSpreadEditor from "@/components/PhotobookSpreadEditor";
 import type { PendingDuplicate, UploadedPhoto } from "@/hooks/usePhotoUpload";
@@ -50,7 +51,8 @@ type Props = {
   handleRemoveFromPage: SpreadEditorProps["onRemovePhoto"];
   handleDeletePage: SpreadEditorProps["onDeletePage"];
   handleDuplicatePage: SpreadEditorProps["onDuplicatePage"];
-  handleReorderPages: SpreadEditorProps["onReorderPages"];
+  /** Opens the "Ordenar páginas" panel (available in every editor mode). */
+  openPageOrder: () => void;
   setZoomPageIdx: React.Dispatch<React.SetStateAction<number | null>>;
   handleSwapSlots: SpreadEditorProps["onSwapSlots"];
   updateSlotPosition: SpreadEditorProps["onUpdateSlotPosition"];
@@ -65,6 +67,29 @@ type Props = {
   temaNombre: string;
 };
 
+/** Accent-outline entry point to the page ordering panel; needs at least two pages. */
+function PageOrderButton({ accent, pageCount, onClick, isMobile }: { accent: string; pageCount: number; onClick: () => void; isMobile: boolean }) {
+  const disabled = pageCount < 2;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={disabled ? "Necesitas al menos 2 páginas para ordenarlas" : undefined}
+      style={{
+        display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, flexShrink: 0,
+        minHeight: isMobile ? 44 : 34, padding: isMobile ? "0 18px" : "0 14px", borderRadius: isMobile ? 12 : 10,
+        border: `1.5px solid ${disabled ? "#e5e7eb" : accent}`, background: isMobile ? "rgba(255,255,255,0.92)" : "#fff",
+        color: disabled ? "#b8b8b8" : accent, fontSize: isMobile ? 14 : 13, fontWeight: 700, fontFamily: "inherit",
+        cursor: disabled ? "not-allowed" : "pointer", boxShadow: isMobile && !disabled ? "0 2px 8px rgba(0,0,0,0.08)" : "none",
+      }}
+    >
+      <LayoutGrid size={isMobile ? 18 : 16} aria-hidden="true" />
+      Ordenar páginas
+    </button>
+  );
+}
+
 /**
  * Shared, controlled rendering core for the first three photobook steps.
  * State and persistence belong to the calling flow, so catalog and custom
@@ -77,7 +102,7 @@ export default function PhotobookEditorCore(ctx: Props) {
     handleSidebarDragLeave, handleSidebarDrop, sidebarDragOver, showOnlyAvailable,
     setShowOnlyAvailable, visiblePhotos, placedPhotoIds, totalPages, totalCents, fmtPrice, customEditor,
     openAutoDistribute, addPage, dupAlert, LAYOUTS, changeLayout, assignPhotoById,
-    handleRemoveFromPage, handleDeletePage, handleDuplicatePage, handleReorderPages,
+    handleRemoveFromPage, handleDeletePage, handleDuplicatePage, openPageOrder,
     setZoomPageIdx, handleSwapSlots, updateSlotPosition, coverUrl, backCoverUrl, mobilePageIdx,
     setMobilePageIdx, selectedSlotId, handleMobileSlotTap, LOW_RES_THRESHOLD, handleMobilePhotoTap,
     temaNombre } = ctx;
@@ -277,8 +302,11 @@ export default function PhotobookEditorCore(ctx: Props) {
           {dupAlert}
         </div>
       )}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, padding: "0 8px" }}>
-        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: "#111" }}>Editor de Páginas</h2>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 8, padding: "0 8px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0 }}>
+          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: "#111" }}>Editor de Páginas</h2>
+          <PageOrderButton accent={ACCENT} pageCount={pages.length} onClick={openPageOrder} isMobile={false} />
+        </div>
         <span style={{ fontSize: 13, color: "#999" }}>{pages.length} páginas</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", marginBottom: 12, marginLeft: 8, background: `${ACCENT}0d`, border: `1px solid ${ACCENT}30`, borderRadius: 10, fontSize: 12, color: "#555" }}>
@@ -286,7 +314,7 @@ export default function PhotobookEditorCore(ctx: Props) {
         <span>Presione el <strong style={{ color: ACCENT }}>ícono de movimiento</strong> sobre una foto para ajustar el encuadre, ubicado en la parte superior izquierda de cada foto. Además puedes enfocar personas o espacios determinados al usar los botones <strong style={{ color: ACCENT }}>−/+</strong> o la rueda del mouse para hacer zoom.</span>
       </div>
       {pages.length > 0 ? (
-        <PhotobookSpreadEditor pages={pages} accent={ACCENT} layouts={LAYOUTS} customEditor={customEditor} onChangeLayout={changeLayout} onAssignPhoto={assignPhotoById} onRemovePhoto={handleRemoveFromPage} onDeletePage={handleDeletePage} onDuplicatePage={handleDuplicatePage} onReorderPages={handleReorderPages} onClickPage={(idx) => setZoomPageIdx(idx)} onSwapSlots={handleSwapSlots} onUpdateSlotPosition={updateSlotPosition} coverUrl={coverUrl} backCoverUrl={backCoverUrl} />
+        <PhotobookSpreadEditor pages={pages} accent={ACCENT} layouts={LAYOUTS} customEditor={customEditor} onChangeLayout={changeLayout} onAssignPhoto={assignPhotoById} onRemovePhoto={handleRemoveFromPage} onDeletePage={handleDeletePage} onDuplicatePage={handleDuplicatePage} onClickPage={(idx) => setZoomPageIdx(idx)} onSwapSlots={handleSwapSlots} onUpdateSlotPosition={updateSlotPosition} coverUrl={coverUrl} backCoverUrl={backCoverUrl} />
       ) : (
         <div style={{ textAlign: "center", padding: "80px 24px", color: "#999", background: "#fff", borderRadius: 14, border: "1px solid #eee" }}>
           <div style={{ fontSize: 36, marginBottom: 12, opacity: 0.4 }}>+</div>
@@ -321,7 +349,7 @@ export default function PhotobookEditorCore(ctx: Props) {
             selectedSlotId={selectedSlotId} onSlotTap={handleMobileSlotTap}
             onChangeLayout={changeLayout} onAssignPhoto={assignPhotoById}
             onRemovePhoto={handleRemoveFromPage} onDeletePage={handleDeletePage}
-            onDuplicatePage={handleDuplicatePage} onReorderPages={handleReorderPages}
+            onDuplicatePage={handleDuplicatePage}
             onClickPage={(idx) => setZoomPageIdx(idx)} onSwapSlots={handleSwapSlots}
             onUpdateSlotPosition={updateSlotPosition}
             coverUrl={coverUrl} backCoverUrl={backCoverUrl}
@@ -353,6 +381,11 @@ export default function PhotobookEditorCore(ctx: Props) {
           >›</button>
         </div>
       )}
+
+      {/* Page ordering entry point, below the canvas */}
+      <div style={{ display: "flex", justifyContent: "center", marginTop: 14 }}>
+        <PageOrderButton accent={ACCENT} pageCount={pages.length} onClick={openPageOrder} isMobile />
+      </div>
     </div>
 
     {/* ── Layout toolbar ── */}

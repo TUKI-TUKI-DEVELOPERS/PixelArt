@@ -948,6 +948,32 @@ describe('PhotobookService admin revision of a finalized custom photobook', () =
     expect(h.emailService.queue).not.toHaveBeenCalled();
   });
 
+  it('keeps an internal revision code valid for four days', async () => {
+    const h = createRevisionHarness();
+    h.manager.query.mockResolvedValueOnce([finalizedRequest]).mockResolvedValue([]);
+    const before = Date.now();
+
+    const { expiresAt } = await h.service.issueCustomEditorRevisionCode(41);
+
+    const fourDaysMs = 4 * 24 * 60 * 60 * 1000;
+    expect(expiresAt.getTime() - before).toBeGreaterThanOrEqual(fourDaysMs);
+    expect(expiresAt.getTime() - before).toBeLessThan(fourDaysMs + 60_000);
+  });
+
+  it('keeps a revision session open for four days', async () => {
+    const h = createRevisionHarness();
+    h.manager.query
+      .mockResolvedValueOnce([{ id: '1', request_id: '41', is_admin_revision: true }])
+      .mockResolvedValue([]);
+    const before = Date.now();
+
+    const { expiresAt } = await h.service.redeemCustomEditorCode({ code: 'ABCD-EFGH-JKLM' });
+
+    const fourDaysMs = 4 * 24 * 60 * 60 * 1000;
+    expect(expiresAt.getTime() - before).toBeGreaterThanOrEqual(fourDaysMs);
+    expect(expiresAt.getTime() - before).toBeLessThan(fourDaysMs + 60_000);
+  });
+
   it('refuses an internal revision code while the customer is still editing', async () => {
     const h = createRevisionHarness();
     h.manager.query.mockResolvedValueOnce([{ ...finalizedRequest, status: 'EDITOR_IN_PROGRESS' }]);

@@ -34,7 +34,6 @@ type Props = {
   onDeletePage: (pageIdx: number) => void;
   onDuplicatePage: (pageIdx: number) => void;
   customEditor?: boolean;
-  onReorderPages: (fromIdx: number, toIdx: number) => void;
   onClickPage: (pageIdx: number) => void;
   onSwapSlots: (fromPageIdx: number, fromSlot: number, toPageIdx: number, toSlot: number) => void;
   onUpdateSlotPosition: (pageIdx: number, slotIdx: number, x: number, y: number, zoom: number) => void;
@@ -630,7 +629,7 @@ function SpreadToolbar({
 export default function PhotobookSpreadEditor({
   pages, accent, layouts,
   onChangeLayout, onAssignPhoto, onRemovePhoto,
-  onDeletePage, onDuplicatePage, onReorderPages, onClickPage, onSwapSlots, customEditor,
+  onDeletePage, onDuplicatePage, onClickPage, onSwapSlots, customEditor,
   onUpdateSlotPosition,
   coverUrl, backCoverUrl,
   isMobile, mobilePageIdx, selectedSlotId, onSlotTap,
@@ -699,58 +698,6 @@ export default function PhotobookSpreadEditor({
     el.scrollTo({ left: (idx + 1) * cardWidth, behavior: "smooth" });
     setCurrentSpread(idx);
   }
-
-  // Spread reorder — desktop only
-  useEffect(() => {
-    if (isMobile) return;
-    const interactable = interact(".reorderable-spread").draggable({
-      inertia: false,
-      autoScroll: { container: scrollRef.current!, speed: 300 },
-      ignoreFrom: ".pb-drop-slot",
-      listeners: {
-        start(event) {
-          const t = event.target as HTMLElement;
-          t.style.opacity = "0.5";
-          t.style.zIndex = "100";
-        },
-        move(event) {
-          const t = event.target as HTMLElement;
-          const x = (parseFloat(t.getAttribute("data-rx") || "0")) + event.dx;
-          t.style.translate = `${x}px 0`;
-          t.setAttribute("data-rx", String(x));
-        },
-        end(event) {
-          const t = event.target as HTMLElement;
-          t.style.opacity = "";
-          t.style.zIndex = "";
-          t.style.translate = "";
-          t.setAttribute("data-rx", "0");
-          const fromSpread = Number(t.getAttribute("data-spread-idx"));
-          const rect = t.getBoundingClientRect();
-          const allCards = containerRef.current?.querySelectorAll(".reorderable-spread");
-          if (!allCards) return;
-          let toSpread = fromSpread;
-          allCards.forEach((card, i) => {
-            if (i === fromSpread) return;
-            const cr = card.getBoundingClientRect();
-            if (rect.left > cr.left && rect.left < cr.right) toSpread = i;
-          });
-          if (fromSpread !== toSpread) {
-            const fromPageIdx = fromSpread * 2;
-            const toPageIdx = toSpread * 2;
-            onReorderPages(fromPageIdx, toPageIdx);
-            if (fromSpread * 2 + 1 < pages.length) {
-              onReorderPages(
-                fromPageIdx < toPageIdx ? fromPageIdx : fromPageIdx + 1,
-                fromPageIdx < toPageIdx ? toPageIdx + 1 : toPageIdx + 1,
-              );
-            }
-          }
-        },
-      },
-    });
-    return () => interactable.unset();
-  }, [isMobile, pages.length, onReorderPages]);
 
   const sharedStyles = `
     @import url('https://fonts.googleapis.com/css?family=Playfair+Display:400,700,900&display=swap');
@@ -887,7 +834,7 @@ export default function PhotobookSpreadEditor({
 
           {/* Spreads */}
           {spreads.map((spread, si) => (
-            <div key={si} className="spread-card reorderable-spread" data-spread-idx={si} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+            <div key={si} className="spread-card" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
               <div style={{ fontSize: 11, fontWeight: 600, color: "#999" }}>
                 {spread.right ? `Pág. ${spread.left.page.pageNumber} – ${spread.right.page.pageNumber}` : `Pág. ${spread.left.page.pageNumber}`}
               </div>

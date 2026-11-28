@@ -109,7 +109,7 @@ describe('CustomPhotobookRequestDetailPage', () => {
       render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
 
       expect(await screen.findByText(REVISION_TITLE)).toBeTruthy();
-      expect(screen.getByText('Genera un acceso interno válido por 24 horas. El cliente no recibe ningún aviso. Úsalo para reemplazar páginas antes de enviar el photobook a imprenta.')).toBeTruthy();
+      expect(screen.getByText('Genera un acceso interno válido por 4 días. El cliente no recibe ningún aviso. Úsalo para reemplazar páginas antes de enviar el photobook a imprenta.')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Generar acceso al editor' })).toBeTruthy();
     });
 
