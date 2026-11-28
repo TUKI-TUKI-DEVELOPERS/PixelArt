@@ -63,7 +63,11 @@ notify_failure() {
         -H 'Content-Type: application/json' --data-binary "$body" \
         https://api.resend.com/emails || true)"
   log "failure email to the admin: HTTP ${status:-none}"
-  [[ "$status" == 2* ]]
+  # A non-2xx answer fails pixelart-backup-failure.service, so an alert that
+  # could not be delivered still shows up in `systemctl --failed`.
+  if [[ "$status" != 2* ]]; then
+    return 1
+  fi
 }
 
 on_error() {
@@ -119,13 +123,15 @@ prune_dated() {
 
 backup() {
   trap on_error ERR
-  trap cleanup EXIT
 
   exec 9>/run/pixelart-backup.lock
   if ! flock -n 9; then
     log "another backup is still running; skipping this one"
     exit 0
   fi
+  # Only the run holding the lock may clean up: a run that lost the lock
+  # must not delete the .partial dump the running one is still writing.
+  trap cleanup EXIT
 
   step="preflight"
   install -d -m 700 "$LOCAL_DIR" "$STATE_DIR"
