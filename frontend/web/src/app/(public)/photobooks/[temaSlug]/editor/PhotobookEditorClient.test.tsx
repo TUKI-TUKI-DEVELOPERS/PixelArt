@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
   routerReplace: vi.fn(),
@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   uploadFiles: vi.fn(),
   removePhoto: vi.fn(),
   resolveDuplicate: vi.fn(),
+  isMobile: false,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -35,7 +36,7 @@ vi.mock('interactjs', () => ({
 }));
 
 vi.mock('@/hooks/useWindowSize', () => ({
-  useWindowSize: () => ({ isMobile: false, width: 1280, height: 900 }),
+  useWindowSize: () => ({ isMobile: mocks.isMobile, width: 1280, height: 900 }),
 }));
 
 vi.mock('@/hooks/usePhotoUpload', () => ({
@@ -55,8 +56,19 @@ vi.mock('@/components/PhotobookPreview', () => ({
   default: () => <div data-testid="photobook-preview" />,
 }));
 
+type MockSpreadPage = { pageNumber: number; slots: Array<{ id: number } | null>; slotPositions?: Record<number, { x: number; y: number; zoom?: number }> };
+
 vi.mock('@/components/PhotobookSpreadEditor', () => ({
-  default: ({ customEditor }: { customEditor?: boolean }) => <div data-testid="photobook-spread-editor">{!customEditor && <><button title="Duplicar página">Duplicar página</button><button title="Eliminar página">Eliminar página</button></>}</div>,
+  default: ({ customEditor, pages }: { customEditor?: boolean; pages: MockSpreadPage[] }) => (
+    <div data-testid="photobook-spread-editor">
+      <ol data-testid="spread-pages">
+        {pages.map((page) => (
+          <li key={page.pageNumber}>{`${page.pageNumber}:${page.slots.map((slot) => slot?.id ?? '-').join(',')}${page.slotPositions?.[0] ? `@${page.slotPositions[0].x}` : ''}`}</li>
+        ))}
+      </ol>
+      {!customEditor && <><button title="Duplicar página">Duplicar página</button><button title="Eliminar página">Eliminar página</button></>}
+    </div>
+  ),
 }));
 
 import PhotobookEditorClient from './PhotobookEditorClient';
@@ -127,6 +139,7 @@ beforeEach(() => {
   mocks.resolveDuplicate.mockReset();
   mocks.searchParams = '';
   mocks.photos = [];
+  mocks.isMobile = false;
   localStorage.clear();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('fetch', vi.fn());
@@ -678,6 +691,147 @@ describe('PhotobookEditorClient characterization', () => {
       expect(await screen.findByText('No se puede cambiar la cantidad de hojas en una revisión.')).toBeTruthy();
       expect(screen.queryByText('Cambios guardados')).toBeNull();
       expect(assign).not.toHaveBeenCalled();
+    });
+  });
+  describe('page ordering panel', () => {
+    const distinctPages = (count: number) => Array.from({ length: count }, (_, index) => ({
+      pageNumber: index + 1,
+      layoutKey: 'FULL_1',
+      slots: [{ ...photo, id: 600 + index }],
+      ...(index === 0 ? { slotPositions: { 0: { x: 15, y: 40, zoom: 1.5 } } } : {}),
+    }));
+
+    function stubCustomDraft(pages: unknown[], extra: Record<string, unknown> = {}) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: { editorMode: 'CUSTOM_FULL_EDITOR', formatConfigured: true, step: 2, pages, photos: [photo], ...extra } }) }));
+    }
+
+    const spreadOrder = () => Array.from(screen.getByTestId('spread-pages').querySelectorAll('li')).map((item) => item.textContent);
+
+    beforeEach(() => {
+      localStorage.setItem('pixelart_editor_guide_dismissed_v1', '1');
+    });
+
+    it('reorders pages from the panel, renumbering them and keeping each page framing', async () => {
+      mocks.photos = [photo];
+      stubCustomDraft(distinctPages(4));
+      renderEditor({ customEditor: true });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ordenar páginas' }));
+      const panel = screen.getByRole('dialog', { name: 'Ordenar páginas' });
+      fireEvent.click(within(panel).getByRole('button', { name: 'Página 1' }));
+      fireEvent.click(within(panel).getByRole('button', { name: /Después/ }));
+      fireEvent.click(within(panel).getByRole('button', { name: /Después/ }));
+      fireEvent.click(within(panel).getByRole('button', { name: 'Aplicar orden' }));
+
+      expect(screen.queryByRole('dialog', { name: 'Ordenar páginas' })).toBeNull();
+      expect(spreadOrder()).toEqual(['1:601', '2:602', '3:600@15', '4:603']);
+    });
+
+    it('discards the draft order when the panel is cancelled', async () => {
+      mocks.photos = [photo];
+      stubCustomDraft(distinctPages(4));
+      renderEditor({ customEditor: true, revisionMode: true });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ordenar páginas' }));
+      const panel = screen.getByRole('dialog', { name: 'Ordenar páginas' });
+      fireEvent.click(within(panel).getByRole('button', { name: 'Página 1' }));
+      fireEvent.click(within(panel).getByRole('button', { name: /Después/ }));
+      fireEvent.click(within(panel).getByRole('button', { name: 'Cancelar' }));
+
+      expect(screen.queryByRole('dialog', { name: 'Ordenar páginas' })).toBeNull();
+      expect(spreadOrder()).toEqual(['1:600@15', '2:601', '3:602', '4:603']);
+    });
+
+    it('disables the ordering button with fewer than two pages', async () => {
+      mocks.photos = [photo];
+      stubCustomDraft(distinctPages(1));
+      renderEditor({ customEditor: true });
+
+      const button = await screen.findByRole('button', { name: 'Ordenar páginas' }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+    });
+
+    it('offers the panel below the page canvas on mobile as a full-screen sheet', async () => {
+      mocks.isMobile = true;
+      mocks.photos = [photo];
+      stubCustomDraft(distinctPages(4));
+      renderEditor({ customEditor: true });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ordenar páginas' }));
+
+      expect(screen.getByRole('dialog', { name: 'Ordenar páginas' })).toBeTruthy();
+      expect(screen.getByText(/la lista se desplaza sola/)).toBeTruthy();
+    });
+  });
+
+  describe('editor guide', () => {
+    const GUIDE = 'Así funciona el editor';
+
+    it('opens as soon as the editor is entered and reopens from Ver guía', async () => {
+      mocks.photos = [photo];
+      renderEditor();
+
+      expect(await screen.findByRole('dialog', { name: GUIDE })).toBeTruthy();
+      expect(screen.getByText('Agrega, duplica o elimina páginas')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Empezar a editar' }));
+      expect(screen.queryByRole('dialog', { name: GUIDE })).toBeNull();
+
+      // Moving between steps inside the same visit does not reopen it on its own.
+      fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+      expect(screen.queryByRole('dialog', { name: GUIDE })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ver guía' }));
+      expect(screen.getByRole('dialog', { name: GUIDE })).toBeTruthy();
+    });
+
+    it('stays closed once the visitor ticked No volver a mostrar, but Ver guía still opens it', async () => {
+      mocks.photos = [photo];
+      renderEditor();
+      fireEvent.click(within(await screen.findByRole('dialog', { name: GUIDE })).getByRole('checkbox', { name: 'No volver a mostrar' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Empezar a editar' }));
+      expect(localStorage.getItem('pixelart_editor_guide_dismissed_v1')).toBe('1');
+
+      cleanup();
+      renderEditor();
+      fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+      expect(await screen.findByText('Editor de Páginas')).toBeTruthy();
+      expect(screen.queryByRole('dialog', { name: GUIDE })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ver guía' }));
+      expect(screen.getByRole('dialog', { name: GUIDE })).toBeTruthy();
+    });
+
+    it('shows on entry in revision mode, which resumes on the save step, without the page count actions', async () => {
+      mocks.photos = [photo];
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: { editorMode: 'CUSTOM_FULL_EDITOR', formatConfigured: true, step: 6, coverType: 'TAPA_DELGADA', pages: draftPages(30), photos: [photo] } }) }));
+      renderEditor({ customEditor: true, revisionMode: true });
+
+      const guide = await screen.findByRole('dialog', { name: GUIDE });
+      expect(within(guide).queryByText('Agrega, duplica o elimina páginas')).toBeNull();
+      expect(within(guide).getByText('Ordenar páginas')).toBeTruthy();
+      expect(within(guide).getByText(/guardas la revisión/)).toBeTruthy();
+    });
+
+    it('does not interrupt a draft that resumes on the payment step', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: { editorMode: 'CUSTOM_FULL_EDITOR', formatConfigured: true, step: 6, coverType: 'TAPA_DELGADA', pages: draftPages(30), photos: [photo] } }) }));
+      renderEditor({ customEditor: true });
+
+      expect(await screen.findByRole('button', { name: 'Continuar al pago' })).toBeTruthy();
+      expect(screen.queryByRole('dialog', { name: GUIDE })).toBeNull();
+    });
+
+    it('offers Ver guía in the mobile header too', async () => {
+      mocks.isMobile = true;
+      mocks.photos = [photo];
+      localStorage.setItem('pixelart_editor_guide_dismissed_v1', '1');
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: { editorMode: 'CUSTOM_FULL_EDITOR', formatConfigured: true, step: 2, pages: draftPages(), photos: [photo] } }) }));
+      renderEditor({ customEditor: true });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ver guía' }));
+      expect(screen.getByRole('dialog', { name: GUIDE })).toBeTruthy();
+      expect(screen.getByText('Coloca fotos con un toque')).toBeTruthy();
     });
   });
 });

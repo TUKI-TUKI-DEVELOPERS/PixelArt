@@ -202,7 +202,7 @@ export default function CustomPhotobookRequestDetailPage({ params }: { params: P
           {REVISION_STATUSES.includes(request.status) && (
             <section className={styles.actionSection} aria-label="Revisión interna del photobook">
               <p className={styles.sidebarLabel}>Editar photobook (revisión interna)</p>
-              <p className={styles.actionDescription}>Genera un acceso interno válido por 24 horas. El cliente no recibe ningún aviso. Úsalo para reemplazar páginas antes de enviar el photobook a imprenta.</p>
+              <p className={styles.actionDescription}>Genera un acceso interno válido por 4 días. El cliente no recibe ningún aviso. Úsalo para reemplazar páginas antes de enviar el photobook a imprenta.</p>
               <button className={styles.primaryAction} type="button" onClick={generateRevisionAccess} disabled={generatingRevisionAccess}>
                 {generatingRevisionAccess ? "Generando acceso…" : "Generar acceso al editor"}
               </button>

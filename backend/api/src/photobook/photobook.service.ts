@@ -48,7 +48,7 @@ const CUSTOMER_EDITOR_STATUSES = ['EDITOR_READY', 'EDITOR_IN_PROGRESS'];
 const ADMIN_REVISION_STATUSES = ['AWAITING_PAYMENT', 'READY_FOR_PRODUCTION'];
 const REVISION_CLOSED_ORDER_STATUSES = ['SHIPPED', 'DELIVERED', 'CANCELLED', 'REJECTED'];
 const CUSTOMER_EDITOR_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const ADMIN_REVISION_TTL_MS = 24 * 60 * 60 * 1000;
+const ADMIN_REVISION_TTL_MS = 4 * 24 * 60 * 60 * 1000;
 
 /** SQL list of the request statuses a session may open. Built from the constants above only, never from input. */
 function editorStatusesSql(adminRevision: boolean): string {

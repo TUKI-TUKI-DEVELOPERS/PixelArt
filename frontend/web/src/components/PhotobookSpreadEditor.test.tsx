@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import PhotobookSpreadEditor, { PAGE_W, PAGE_H, SLOT_GAP, PAGE_PAD } from "./PhotobookSpreadEditor";
 
-vi.mock("interactjs", () => ({
-  default: () => {
-    const chain = { draggable: () => chain, dropzone: () => chain, unset: () => {} };
-    return chain;
-  },
-}));
+const interactMock = vi.hoisted(() => {
+  type Chain = { draggable: () => Chain; dropzone: () => Chain; unset: () => void };
+  const chain: Chain = { draggable: () => chain, dropzone: () => chain, unset: () => {} };
+  return vi.fn<(target: unknown) => Chain>(() => chain);
+});
+
+vi.mock("interactjs", () => ({ default: interactMock }));
 
 const layouts = [
   { key: "FULL_1", label: "1", slots: 1 },
@@ -22,7 +23,6 @@ const handlers = {
   onRemovePhoto: vi.fn(),
   onDeletePage: vi.fn(),
   onDuplicatePage: vi.fn(),
-  onReorderPages: vi.fn(),
   onClickPage: vi.fn(),
   onSwapSlots: vi.fn(),
   onUpdateSlotPosition: vi.fn(),
@@ -76,5 +76,23 @@ describe("PhotobookSpreadEditor preview invariants (printed PDF is 22x22 cm squa
 
     // Empty drop-zone affordances stay visible with pad=0.
     expect(getAllByText("Toca aquí")).toHaveLength(4);
+  });
+});
+
+describe("PhotobookSpreadEditor desktop spreads", () => {
+  afterEach(cleanup);
+
+  it("does not register the old spread drag that broke facing pairs (ordering lives in the Ordenar páginas panel)", () => {
+    const pages = Array.from({ length: 4 }, (_, i) => ({ pageNumber: i + 1, layoutKey: "FULL_1", slots: [null] }));
+    const { container, getByText } = render(
+      <PhotobookSpreadEditor pages={pages} accent="#804187" layouts={layouts} {...handlers} coverUrl={null} backCoverUrl={null} />,
+    );
+
+    expect(getByText("Pág. 1 – 2")).toBeTruthy();
+    expect(getByText("Pág. 3 – 4")).toBeTruthy();
+    expect(container.querySelector(".reorderable-spread")).toBeNull();
+    expect(interactMock.mock.calls.some(([target]) => target === ".reorderable-spread")).toBe(false);
+    // Photo drop zones keep their interact.js wiring.
+    expect(interactMock.mock.calls.some(([target]) => target instanceof HTMLElement)).toBe(true);
   });
 });
