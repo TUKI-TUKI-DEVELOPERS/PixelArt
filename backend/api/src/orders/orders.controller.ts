@@ -16,6 +16,8 @@ import { FileStoragePort } from '../assets/domain/ports/file-storage.port';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import type { JwtPayload } from '../auth/domain/ports/token-generator.port';
 import { AdminThrottleExempt, AiGenerationThrottle } from '../common/decorators/throttle.decorators';
 import type { Response } from 'express';
 import { CmykPdfConverterService } from '../common/infrastructure/pdf/cmyk-pdf-converter.service';
@@ -155,9 +157,10 @@ export class OrdersAdminController {
   async reviewPayment(
     @Param('id') id: string,
     @Body() body: { action: 'APPROVE' | 'REJECT'; rejectionReason?: string },
+    @CurrentUser() reviewer: JwtPayload,
   ) {
     const orderId = Number(id);
-    const result = await this.paymentsService.reviewPayment(orderId, body.action, body.rejectionReason);
+    const result = await this.paymentsService.reviewPayment(orderId, body.action, reviewer.sub, body.rejectionReason);
     const order = await this.ordersService.findById(orderId);
     if (!order) return result;
 
