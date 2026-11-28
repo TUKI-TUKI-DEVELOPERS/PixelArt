@@ -17,7 +17,7 @@ Every deploy applies the `.sql` files in this folder that production has not see
   - first `DROP INDEX CONCURRENTLY IF EXISTS …`, so a retry clears the INVALID index a failed build leaves;
   - then `CREATE INDEX CONCURRENTLY …`.
 
-  These files wait for older transactions, with no lock limit and a 2 h cap. Every other migration gives up, by default, after 10 s waiting for a lock (`LOCK_TIMEOUT`) and 15 min per statement (`STATEMENT_TIMEOUT`). So a migration stuck behind a long query fails fast instead of freezing the site.
+  These files wait for older transactions, with no lock limit and a 2 h cap (`NO_TXN_STATEMENT_TIMEOUT`). If the cap fires, the next deploy's `DROP INDEX CONCURRENTLY IF EXISTS` clears the half-built index. Every other migration gives up, by default, after 10 s waiting for a lock (`LOCK_TIMEOUT`) and 15 min per statement (`STATEMENT_TIMEOUT`). So a migration stuck behind a long query fails fast instead of freezing the site.
 
 ## Run it
 

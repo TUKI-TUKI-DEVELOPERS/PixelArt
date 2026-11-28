@@ -80,8 +80,11 @@ psql_no_txn() { psql_with_limits 0 "$NO_TXN_STATEMENT_TIMEOUT" "$@"; }
 
 # One run at a time on this host (overlapping deploys, a manual run). The
 # second run waits up to LOCK_WAIT_SECONDS for the first, then gives up.
+# The fd is opened read-only (flock does not need write access), so whichever
+# account created the file first, root or deploy, every later run can lock it.
 if command -v flock >/dev/null 2>&1; then
-  exec 8>"$LOCK_FILE"
+  [[ -e "$LOCK_FILE" ]] || ( umask 000; : > "$LOCK_FILE" ) 2>/dev/null || true
+  exec 8<"$LOCK_FILE"
   flock -w "$LOCK_WAIT_SECONDS" 8 || { log "another migration run is still going; giving up"; exit 1; }
 else
   log "WARNING: flock is not installed; overlapping runs are not prevented on this host"
