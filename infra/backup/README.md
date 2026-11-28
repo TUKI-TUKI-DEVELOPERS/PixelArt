@@ -1,18 +1,18 @@
 # Off-server backups (Cloudflare R2)
 
-Every night at 03:00 Lima time, `scripts/backup/pixelart-backup.sh` copies production to the client's R2 bucket `pixelartbuckups`:
+Every night at 03:00 Lima time, `scripts/backup/pixelart-backup.sh` copies production to the client's R2 bucket `pixelartbuckups`. The bucket name really is spelled that way; do not "fix" it.
 
 | What | Where in R2 | Kept |
 |---|---|---|
-| Database (`pg_dump -Fc`) | `postgres/pixelart-YYYY-MM-DD_HHMM.dump` | 30 days, one dump per night |
+| Database (`pg_dump -Fc`) | `postgres/pixelart-YYYY-MM-DD_HHMM.dump` | 30 days, one per night |
 | MinIO bucket `pixelart-assets` | `minio/current/` (mirror) | Always the latest copy |
 | Assets that changed or were deleted | `minio/history/YYYY-MM-DD/` | 30 days |
 
-The newest 3 dumps also stay on the VPS in `/var/backups/pixelart/`.
+- The newest 3 dumps also stay on the VPS in `/var/backups/pixelart/`.
+- A failed run emails `ADMIN_NOTIFICATION_EMAIL` through Resend. This goes through `pixelart-backup-failure.service`, so it also covers timeouts and kills.
+- The last good run is recorded in `/var/lib/pixelart-backup/last-success`.
 
-Any failure emails `ADMIN_NOTIFICATION_EMAIL` through Resend. The last successful run is recorded in `/var/lib/pixelart-backup/last-success`.
-
-The scripts are deployed with the repo, like any other code. The credentials are not.
+The scripts deploy with the repo; the credentials do not.
 
 ## Secrets
 
@@ -27,17 +27,19 @@ The scripts are deployed with the repo, like any other code. The credentials are
   RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
   ```
   The token is scoped to this bucket only, so `rclone lsd r2:` failing is expected.
-- **Everything else:** the database user, MinIO keys and Resend settings are read from `/opt/pixelart/.env.docker.local`. That file is read line by line, never sourced.
+- **Everything else:** the database user, MinIO keys and Resend settings are read line by line, never sourced, from `/opt/pixelart/.env.docker.local`.
 
 ## One-time install (root)
 
 ```bash
-systemctl link /opt/pixelart/infra/backup/pixelart-backup.service
+systemctl link /opt/pixelart/infra/backup/pixelart-backup.service \
+               /opt/pixelart/infra/backup/pixelart-backup-failure.service
 systemctl enable --now /opt/pixelart/infra/backup/pixelart-backup.timer
 systemctl list-timers pixelart-backup.timer
 ```
 
-The units are linked from the deployed checkout, so later deploys update them. Run `systemctl daemon-reload` after a deploy that changes a unit file.
+- The units are linked from the deployed checkout, so later deploys update them.
+- Run `systemctl daemon-reload` after a deploy that changes a unit file.
 
 ## Everyday commands (root)
 
@@ -53,27 +55,42 @@ cat /var/lib/pixelart-backup/last-success    # when the last good run finished
 /opt/pixelart/scripts/backup/restore-drill.sh
 ```
 
-The drill does three things:
+1. Restores the newest dump from R2 into a throwaway Postgres with no network. Production is only read.
+2. Compares every table's row count with production.
+3. Checks that every MinIO object is in the mirror with the same size.
 
-1. It restores the newest dump from R2 into a throwaway Postgres container with no network. Production is only read.
-2. It compares every table's row count with production.
-3. It checks that every MinIO object exists in the mirror with the same size.
+It fails when:
+- the newest dump is older than 36 hours;
+- a table is missing, or is empty while production has rows;
+- a table has far fewer rows than production;
+- any asset is missing from the mirror.
 
-Run it after the first backup, and from then on every few months.
+Run it after the first backup, and then every few months.
 
 ## Real restore (disaster)
 
-1. Download a dump:
+`scripts/backup/rclone.sh` runs rclone with both remotes (`r2:` and `minio:`) and the current directory mounted at `/work`.
+
+1. Pick and download a dump:
    ```bash
-   rclone copyto r2:pixelartbuckups/postgres/<file> ./<file>
+   cd /var/tmp
+   /opt/pixelart/scripts/backup/rclone.sh lsf r2:pixelartbuckups/postgres/
+   /opt/pixelart/scripts/backup/rclone.sh copyto r2:pixelartbuckups/postgres/<file> /work/<file>
    ```
-   Run rclone through the same `docker run --env-file /etc/pixelart-backup/r2.env rclone/rclone:1.68.2` wrapper the scripts use.
-2. Stop the API, then restore into the database:
+2. Stop the app, then restore in one transaction. Any error rolls back the whole restore instead of leaving a half-restored database:
    ```bash
-   docker exec -i pixelart_postgres pg_restore -U pixelart -d pixelart --clean --if-exists < <file>
+   cd /opt/pixelart
+   docker compose --env-file .env.docker.local -f infra/docker/docker-compose.prod.yml stop api web
+   docker exec -i pixelart_postgres pg_restore -U pixelart -d pixelart \
+     --clean --if-exists --single-transaction --exit-on-error < /var/tmp/<file>
    ```
-3. Copy the assets back from the mirror:
+3. Put the assets back. The `--no-unicode-normalization` flag keeps accented file names exactly as stored:
    ```bash
-   rclone sync r2:pixelartbuckups/minio/current minio:pixelart-assets --no-unicode-normalization
+   /opt/pixelart/scripts/backup/rclone.sh copy r2:pixelartbuckups/minio/current minio:pixelart-assets \
+     --no-unicode-normalization
    ```
-   A deleted file can also be recovered from `minio/history/<date>/`.
+   A file changed or deleted on a given day is in `r2:pixelartbuckups/minio/history/<date>/`.
+4. Start the app again:
+   ```bash
+   docker compose --env-file .env.docker.local -f infra/docker/docker-compose.prod.yml start api web
+   ```

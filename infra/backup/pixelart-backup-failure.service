@@ -1,0 +1,8 @@
+[Unit]
+Description=Email the admin that the PixelArt backup failed
+Documentation=file:///opt/pixelart/infra/backup/README.md
+
+[Service]
+Type=oneshot
+ExecStart=/opt/pixelart/scripts/backup/pixelart-backup.sh --notify-failure
+TimeoutStartSec=2min
