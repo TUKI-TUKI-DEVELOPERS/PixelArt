@@ -1,0 +1,18 @@
+[Unit]
+Description=PixelArt off-server backup to Cloudflare R2 (database + assets)
+Documentation=file:///opt/pixelart/infra/backup/README.md
+# Wants, not Requires: if Docker is down the run still starts, fails its
+# preflight and triggers the failure email instead of being skipped silently.
+Wants=docker.service network-online.target
+After=docker.service network-online.target
+# Any failed run emails the admin, including timeouts and kills that never
+# reach the script's own error handling.
+OnFailure=pixelart-backup-failure.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/pixelart/scripts/backup/pixelart-backup.sh
+# Only affects the script itself; pg_dump is niced inside its container and
+# rclone runs with low CPU shares (see scripts/backup/).
+Nice=10
+TimeoutStartSec=3h
