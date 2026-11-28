@@ -24,6 +24,6 @@ A dump is taken before anything is applied. It goes to `~/pre-migration-backups/
 
 ## `archive/`
 
-`archive/` holds the migrations from before this runner existed. They are all applied in production (verified one by one on 2026-11-28) and already part of `schemaPixelart.sql`, so the runner never looks at them. Two of them must not be re-run:
-- `…_editor_code_reentry.sql` is not idempotent.
-- It also sorts before the file that creates its table.
+`archive/` holds the migrations from before this runner existed. They are all applied in production (verified one by one on 2026-11-28) and already part of `schemaPixelart.sql`, so the runner never looks at them. Never move an archived file back here. One of them, `…_editor_code_reentry.sql`, is unsafe to re-run, for two reasons:
+- it is not idempotent;
+- it sorts before the file that creates its table.

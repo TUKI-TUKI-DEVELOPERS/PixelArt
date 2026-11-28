@@ -21,6 +21,7 @@ sql() { docker exec -i "$CONTAINER" psql -U pixelart -d pixelart -X -tA -c "$1";
 # Runs the migrator on a migrations dir; its output is kept in $TMP/out.
 migrate() {
   POSTGRES_CONTAINER="$CONTAINER" ENV_FILE="$TMP/env" MIGRATIONS_DIR="$1" BACKUP_DIR="$TMP/backups" \
+    LOCK_FILE="$TMP/migrate.lock" LOCK_TIMEOUT="${LOCK_TIMEOUT:-10s}" BACKUP_KEEP="${BACKUP_KEEP:-5}" \
     bash "$ROOT/scripts/db-migrate.sh" > "$TMP/out" 2>&1
 }
 migrate_fails() { ! migrate "$1"; }
@@ -68,6 +69,9 @@ repo="$ROOT/infra/database/migrations"
 check "repo migrations apply on a fresh schema" migrate "$repo"
 check "a second run has nothing to apply" migrate "$repo"
 check "  … and says so" output_has "nothing to apply"
+archived_names="$(cd "$repo/archive" && printf "'%s'," *.sql)"
+check "archived migrations are never run" \
+  query_is "SELECT count(*) FROM schema_migrations WHERE filename IN (${archived_names%,})" 0
 
 # ── 2. order, recording, run once ────────────────────────────────────────────
 dir="$(new_dir ordered)"
@@ -106,11 +110,24 @@ printf -- '-- migrate:no-transaction\nCREATE INDEX CONCURRENTLY IF NOT EXISTS t_
 check "runs a no-transaction migration" migrate "$dir"
 check "the concurrent index exists" query_is "SELECT count(*) FROM pg_indexes WHERE indexname = 't_idx_id'" 1
 
+check "a failing no-transaction migration fails the run" migrate_fails "$(
+  d="$(new_dir no_txn_bad)"
+  printf -- '-- migrate:no-transaction\nCREATE INDEX CONCURRENTLY t_missing_idx ON t_missing (id);\n' > "$d/010_bad_index.sql"
+  printf '%s' "$d")"
+check "  … and is not recorded" not_recorded 010_bad_index.sql
+
 # ── 6. backups ───────────────────────────────────────────────────────────────
 check "took a backup before applying" test "$(backup_count)" -ge 1
 backups_before="$(backup_count)"
 migrate "$dir" || true
 check "no backup when nothing is pending" test "$(backup_count)" -eq "$backups_before"
+
+for n in 1 2 3; do
+  d="$(new_dir "rotation_$n")"
+  printf 'CREATE TABLE IF NOT EXISTS t_rot_%s (id int);\n' "$n" > "$d/02${n}_rot.sql"
+  BACKUP_KEEP=2 migrate "$d" || true
+done
+check "keeps only the newest BACKUP_KEEP backups" test "$(backup_count)" -eq 2
 
 # ── 7. edited applied migration ──────────────────────────────────────────────
 printf 'ALTER TABLE t_a ADD COLUMN c int;\n' >> "$TMP/ordered/002_b.sql"
@@ -123,6 +140,21 @@ check "the edit was not applied" \
 dir="$(new_dir names)"
 printf 'SELECT 1;\n' > "$dir/009_bad'name.sql"
 check "refuses a file name with unsafe characters" migrate_fails "$dir"
+
+# ── 9. a migration never waits forever for a lock ────────────────────────────
+# A long-running query keeps reading t_a (what a slow report or a stuck
+# request looks like). The backup can still read it, but the ALTER needs an
+# exclusive lock: it must give up after LOCK_TIMEOUT instead of queueing
+# every later query on the table behind it.
+docker exec -d "$CONTAINER" psql -U pixelart -d pixelart -c "BEGIN; LOCK TABLE t_a IN ACCESS SHARE MODE; SELECT pg_sleep(20); COMMIT;"
+sleep 1
+dir="$(new_dir locked)"
+printf 'ALTER TABLE t_a ADD COLUMN locked int;\n' > "$dir/030_locked.sql"
+started="$(date +%s)"
+migrate_fails_fast() { LOCK_TIMEOUT=2s migrate_fails "$1"; }
+check "gives up when a table stays locked" migrate_fails_fast "$dir"
+check "  … within seconds, not minutes" test "$(( $(date +%s) - started ))" -lt 15
+check "  … and records nothing" not_recorded 030_locked.sql
 
 echo
 if (( failures > 0 )); then
