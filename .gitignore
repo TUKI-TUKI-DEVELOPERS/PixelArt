@@ -56,3 +56,6 @@ coverage/
 # .env y las imágenes de revisión, y versiona los prompts, poemas y scripts.
 # Local Pi runtime state
 .atl/
+
+# scripts/db-migrate.sh run lock
+.db-migrate.lock

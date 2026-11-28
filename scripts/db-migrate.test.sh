@@ -112,7 +112,8 @@ check "the refused file did not run" table_absent t_txn
 dir="$(new_dir no_txn)"
 printf 'CREATE TABLE IF NOT EXISTS t_idx (id int);\n' > "$dir/007_table.sql"
 printf -- '-- migrate:no-transaction\nCREATE INDEX CONCURRENTLY IF NOT EXISTS t_idx_id ON t_idx (id);\n' > "$dir/008_index.sql"
-check "runs a no-transaction migration" migrate "$dir"
+no_txn_dir="$dir"
+check "runs a no-transaction migration" migrate "$no_txn_dir"
 check "the concurrent index exists" query_is "SELECT count(*) FROM pg_indexes WHERE indexname = 't_idx_id'" 1
 
 dir="$(new_dir no_txn_bad)"
@@ -123,7 +124,7 @@ check "  … and is not recorded" not_recorded 010_bad_index.sql
 # ── 6. backups ───────────────────────────────────────────────────────────────
 check "took a backup before applying" test "$(backup_count)" -ge 1
 backups_before="$(backup_count)"
-migrate "$TMP/no_txn" || true   # fully applied above: nothing pending
+check "a fully applied dir runs cleanly" migrate "$no_txn_dir"
 check "no backup when nothing is pending" test "$(backup_count)" -eq "$backups_before"
 
 for n in 1 2 3; do
@@ -153,6 +154,7 @@ check "refuses a file name with unsafe characters" migrate_fails "$dir"
 docker exec -d "$CONTAINER" psql -U pixelart -d pixelart -c "BEGIN; LOCK TABLE t_a IN ACCESS SHARE MODE; SELECT pg_sleep(20); COMMIT;"
 lock_held="SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 't_a' AND l.mode = 'AccessShareLock' AND l.granted AND l.pid <> pg_backend_pid()"
 for _ in $(seq 1 50); do [[ "$(sql "$lock_held")" -ge 1 ]] && break; sleep 0.2; done
+check "test setup: the long query holds its lock" query_is "SELECT ($lock_held) >= 1" t
 dir="$(new_dir locked)"
 printf 'ALTER TABLE t_a ADD COLUMN locked int;\n' > "$dir/030_locked.sql"
 started="$(date +%s)"

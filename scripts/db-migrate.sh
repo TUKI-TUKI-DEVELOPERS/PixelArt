@@ -32,8 +32,15 @@ LOCK_TIMEOUT="${LOCK_TIMEOUT:-10s}"
 # Upper bound for one transactional migration; a data backfill that needs
 # longer should be split into batches rather than raise this.
 STATEMENT_TIMEOUT="${STATEMENT_TIMEOUT:-15min}"
-# Private to the deploy user (XDG_RUNTIME_DIR is /run/user/<uid> over SSH).
-LOCK_FILE="${LOCK_FILE:-${XDG_RUNTIME_DIR:-$HOME}/pixelart-db-migrate.lock}"
+# Lives in the checkout (gitignored), so every account that runs migrations on
+# this checkout (the deploy user, a manual root run) shares one lock, and it
+# is not in a world-writable directory.
+LOCK_FILE="${LOCK_FILE:-$ROOT/.db-migrate.lock}"
+# No-transaction files (index builds) wait for older transactions instead of
+# failing fast; this generous cap still stops one stuck session from holding
+# the deploy forever. Their DROP ... IF EXISTS + CREATE pattern makes a retry
+# after the cap safe.
+NO_TXN_STATEMENT_TIMEOUT="${NO_TXN_STATEMENT_TIMEOUT:-2h}"
 LOCK_WAIT_SECONDS="${LOCK_WAIT_SECONDS:-300}"
 
 log() { printf '[migrate] %s\n' "$*"; }
@@ -65,9 +72,11 @@ psql_with_limits() {
 }
 psql_exec() { psql_with_limits "$LOCK_TIMEOUT" "$STATEMENT_TIMEOUT" "$@"; }
 # CREATE INDEX CONCURRENTLY never blocks reads or writes but waits for older
-# transactions; a timeout would only abort it halfway and leave an INVALID
-# index behind. No-transaction files therefore run without limits.
-psql_unlimited() { psql_with_limits 0 0; }
+# transactions, so it gets no lock limit and only the generous cap above.
+# Forwards its arguments like psql_exec, even though today's only caller
+# passes the file on stdin.
+# shellcheck disable=SC2120
+psql_no_txn() { psql_with_limits 0 "$NO_TXN_STATEMENT_TIMEOUT" "$@"; }
 
 # One run at a time on this host (overlapping deploys, a manual run). The
 # second run waits up to LOCK_WAIT_SECONDS for the first, then gives up.
@@ -137,7 +146,7 @@ for i in "${!pending[@]}"; do
   sum="${pending_sums[$i]}"
   log "applying ${name}"
   if head -n 1 "$file" | grep -q -- '-- migrate:no-transaction'; then
-    psql_unlimited < "$file"
+    psql_no_txn < "$file"
     psql_exec -c "INSERT INTO schema_migrations (filename, checksum) VALUES ('${name}', '${sum}')"
   else
     {
