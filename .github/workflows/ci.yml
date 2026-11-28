@@ -37,6 +37,20 @@ jobs:
         working-directory: backend/api
         run: npm test -- --ci
 
+  migrations:
+    name: Database migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck
+        run: docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -x scripts/deploy.sh scripts/db-migrate.sh scripts/db-migrate.test.sh scripts/backup/*.sh
+      # Applies every migration on top of a fresh schemaPixelart.sql (they must
+      # be idempotent) and exercises the runner: order, rollback on failure,
+      # backups, no-transaction files, edited-file warning.
+      - name: Migration runner tests
+        run: bash scripts/db-migrate.test.sh
+
   frontend:
     name: Frontend (typecheck + tests)
     runs-on: ubuntu-latest
