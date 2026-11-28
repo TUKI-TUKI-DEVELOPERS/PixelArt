@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the PixelArt backup every night at 03:00 Lima time
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 America/Lima
+# A night missed while the VPS was off runs as soon as it boots again.
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

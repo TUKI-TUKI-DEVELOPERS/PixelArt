@@ -1,0 +1,14 @@
+[Unit]
+Description=PixelArt off-server backup to Cloudflare R2 (database + assets)
+Documentation=file:///opt/pixelart/infra/backup/README.md
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/pixelart/scripts/backup/pixelart-backup.sh
+# Stay out of the way of live traffic.
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h
