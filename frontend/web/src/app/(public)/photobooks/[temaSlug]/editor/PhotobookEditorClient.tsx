@@ -86,6 +86,8 @@ type Props = {
   onChangeFormat?: (draft: Record<string, unknown>) => void;
   /** Custom editor only: contact data from the customer's request, used to fill blank order-form fields. */
   customerContact?: ContactPrefill;
+  /** Custom editor only: an admin replaces pages of a finalized book; saving rebuilds the print PDF instead of opening payment. */
+  revisionMode?: boolean;
 };
 
 const STEPS = [
@@ -110,8 +112,9 @@ function clearDraft(key: string) {
   try { localStorage.removeItem(key); } catch { /* */ }
 }
 
-export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, products, coverUrl, backCoverUrl, customEditor = false, isFormatChangeOpen = false, formatUpdate, onChangeFormat, customerContact }: Props) {
+export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, products, coverUrl, backCoverUrl, customEditor = false, isFormatChangeOpen = false, formatUpdate, onChangeFormat, customerContact, revisionMode = false }: Props) {
   const steps = customEditor ? CUSTOM_STEPS : STEPS;
+  const isRevision = customEditor && revisionMode;
   const contactPrefill = customEditor ? customerContact : undefined;
   const draftKey = `photobook_draft_${temaSlug}`;
   const router = useRouter();
@@ -150,6 +153,7 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
   const [form, setForm] = useState(() => fillEmptyContactFields({ name: "", email: "", phone: "", deliveryAddress: "", deliveryDistrict: "", deliveryCity: "", deliveryRegion: "", deliveryDepartment: "" }, contactPrefill));
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [revisionSaved, setRevisionSaved] = useState(false);
   const [formatConfigured, setFormatConfigured] = useState(false);
   // #15 Pago embebido (paso 6) — la orden solo se crea recién al subir el
   // comprobante, no antes. paymentToken se guarda una vez creada para que un
@@ -750,13 +754,19 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
       const response = await fetch(`${API}/api/photobook/custom-editor/finalize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ state: { ...buildDraftData(), step: 6 }, ...(promo ? { promoCode: promo.code } : {}) }),
+        body: JSON.stringify({ state: { ...buildDraftData(), step: 6 }, ...(promo && !isRevision ? { promoCode: promo.code } : {}) }),
       });
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         throw new Error((error as { message?: string }).message ?? "No se pudo finalizar tu photobook");
       }
-      const result = await response.json() as { order?: { paymentLink?: { url?: string } } };
+      const result = await response.json() as { revision?: boolean; order?: { paymentLink?: { url?: string } } };
+      // An admin revision only replaces the pages and queues the print PDF; there is no order to pay.
+      if (result.revision === true) {
+        setRevisionSaved(true);
+        setSubmitted(true);
+        return;
+      }
       if (customEditor) {
         const paymentUrl = result.order?.paymentLink?.url;
         if (!paymentUrl) throw new Error("No pudimos preparar el pago de tu photobook");
@@ -799,6 +809,12 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
 
   return (
     <div style={{ minHeight: "100vh", background: step === 3 ? "#f5f0e8" : "#f8f8fa" }}>
+      {isRevision && (
+        <div role="note" style={{ background: "#17242d", color: "#fff", padding: isMobile ? "10px 16px" : "10px 48px", fontSize: "13px", lineHeight: 1.5, textAlign: "center" }}>
+          <strong>Modo revisión PixelArt</strong> — Los cambios reemplazan las páginas de este photobook y regeneran el PDF de imprenta. El cliente no recibe ninguna notificación.
+        </div>
+      )}
+
       {/* #13 Draft restoration banner */}
       {hasDraft && step === 1 && (
         <div style={{ background: "#fef3c7", borderBottom: "1px solid #fde68a", padding: "10px 48px", display: "flex", justifyContent: "center", alignItems: "center", gap: 12 }}>
@@ -1175,7 +1191,7 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
               style={{ width: "100%", padding: "16px 0", borderRadius: "14px", border: "none", background: ACCENT, color: "#fff", fontSize: "16px", fontWeight: 800, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", transition: "background 0.2s" }}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              Continuar al pago
+              {isRevision ? "Continuar" : "Continuar al pago"}
             </button>
           </div>
         )}
@@ -1184,22 +1200,26 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
           customEditor ? (
             <div style={{ maxWidth: "600px", margin: "0 auto" }}>
               <div style={{ marginBottom: "28px" }}>
-                <h2 style={{ margin: "0 0 6px", fontSize: isMobile ? "22px" : "26px", fontWeight: 900, color: "#111" }}>Finaliza tu photobook</h2>
-                <p style={{ margin: 0, fontSize: "14px", color: "#888" }}>Revisaremos tus páginas interiores junto con la tapa y contratapa que ya aprobaste.</p>
+                <h2 style={{ margin: "0 0 6px", fontSize: isMobile ? "22px" : "26px", fontWeight: 900, color: "#111" }}>{isRevision ? "Guarda la revisión" : "Finaliza tu photobook"}</h2>
+                <p style={{ margin: 0, fontSize: "14px", color: "#888" }}>{isRevision ? "Las páginas interiores guardadas reemplazarán las del photobook finalizado." : "Revisaremos tus páginas interiores junto con la tapa y contratapa que ya aprobaste."}</p>
               </div>
               <div style={{ background: "#fff", borderRadius: "16px", border: "1px solid #e5e7eb", padding: "24px" }}>
-                <h3 style={{ margin: "0 0 10px", fontSize: "16px", fontWeight: 700, color: "#111" }}>Todo listo para continuar al pago</h3>
-                <p style={{ margin: "0 0 20px", fontSize: "14px", lineHeight: 1.6, color: "#6b7280" }}>Al continuar, guardaremos tus cubiertas aprobadas y páginas interiores, y te llevaremos al pago por QR. Podrás volver a este acceso mientras el pago esté pendiente.</p>
-                <PromoCodeField
-                  onPreview={previewPromo}
-                  applied={promo}
-                  discountCents={promoDiscountCents}
-                  totalCents={payableCents}
-                  onChange={(next) => { setPromo(next); setUploadError(null); }}
-                />
+                <h3 style={{ margin: "0 0 10px", fontSize: "16px", fontWeight: 700, color: "#111" }}>{isRevision ? "Todo listo para guardar" : "Todo listo para continuar al pago"}</h3>
+                <p style={{ margin: "0 0 20px", fontSize: "14px", lineHeight: 1.6, color: "#6b7280" }}>{isRevision ? "Al guardar, se reemplazan las páginas de este photobook y se regenera el PDF de imprenta. No se crea un nuevo pedido ni un nuevo pago." : "Al continuar, guardaremos tus cubiertas aprobadas y páginas interiores, y te llevaremos al pago por QR. Podrás volver a este acceso mientras el pago esté pendiente."}</p>
+                {!isRevision && (
+                  <PromoCodeField
+                    onPreview={previewPromo}
+                    applied={promo}
+                    discountCents={promoDiscountCents}
+                    totalCents={payableCents}
+                    onChange={(next) => { setPromo(next); setUploadError(null); }}
+                  />
+                )}
                 {uploadError && <div style={{ padding: "10px 14px", borderRadius: "10px", background: "#fef2f2", border: "1px solid #fecaca", fontSize: "13px", color: "#dc2626", fontWeight: 500, marginBottom: "14px" }}>{uploadError}</div>}
                 <button onClick={handleFinalizeCustomPhotobook} disabled={submitting} style={{ width: "100%", padding: "14px 0", borderRadius: "12px", border: "none", background: submitting ? "#d1d5db" : ACCENT, color: "#fff", fontSize: "15px", fontWeight: 700, cursor: submitting ? "wait" : "pointer", fontFamily: "inherit" }}>
-                  {submitting ? "Preparando pago..." : "Continuar al pago"}
+                  {isRevision
+                    ? (submitting ? "Guardando cambios..." : "Guardar y regenerar PDF")
+                    : (submitting ? "Preparando pago..." : "Continuar al pago")}
                 </button>
               </div>
             </div>
@@ -1311,8 +1331,8 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
             <div style={{ width: 72, height: 72, borderRadius: "50%", background: "#d1fae5", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}>
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
             </div>
-            <h2 style={{ fontSize: "26px", fontWeight: 900, color: "#065f46", margin: "0 0 10px" }}>{customEditor ? "¡Redirigiendo al pago!" : "¡Comprobante enviado!"}</h2>
-            <p style={{ fontSize: "15px", color: "#6b7280", lineHeight: 1.6, margin: 0 }}>{customEditor ? "Estamos preparando tu pago por QR." : "Tu pago fue recibido correctamente. Nuestro equipo lo revisará y te contactaremos por correo con la confirmación y fecha de entrega."}</p>
+            <h2 style={{ fontSize: "26px", fontWeight: 900, color: "#065f46", margin: "0 0 10px" }}>{revisionSaved ? "Cambios guardados" : customEditor ? "¡Redirigiendo al pago!" : "¡Comprobante enviado!"}</h2>
+            <p style={{ fontSize: "15px", color: "#6b7280", lineHeight: 1.6, margin: 0 }}>{revisionSaved ? "El PDF de imprenta se está regenerando y estará disponible en el admin en 1–2 minutos." : customEditor ? "Estamos preparando tu pago por QR." : "Tu pago fue recibido correctamente. Nuestro equipo lo revisará y te contactaremos por correo con la confirmación y fecha de entrega."}</p>
           </div>
         )}
       </div>

@@ -907,6 +907,162 @@ describe('PhotobookService.createCustomRequest', () => {
 
 });
 
+describe('PhotobookService admin revision of a finalized custom photobook', () => {
+  const finalizedRequest = {
+    id: '41', status: 'READY_FOR_PRODUCTION', linked_photobook_project_id: '77',
+    page_count: 30, cover_type: 'TAPA_GRUESA', order_id: '14', order_status: 'IN_PRODUCTION',
+  };
+  const revisionState = (pageCount = 30, coverType = 'TAPA_GRUESA') => ({
+    formatConfigured: true,
+    coverType,
+    customCoverSurchargeCents: 4000,
+    pages: Array.from({ length: pageCount }, (_, index) => ({
+      pageNumber: index + 1, layoutKey: 'FULL_1', slots: [{ id: index < 24 ? 501 : 777 }],
+    })),
+  });
+
+  function createRevisionHarness() {
+    const h = createHarness();
+    const pdfService = { generateAndStore: jest.fn().mockResolvedValue(undefined) };
+    const service = new PhotobookService(
+      h.repo as any, h.fileStorage as any, h.assetRepo as any, h.assetsService as any, h.imageGeneration as any,
+      h.ordersService as any, h.publicLinksService as any, h.emailService as any, h.dataSource as any,
+      h.quotePhotobookPromo as any, pdfService as any,
+    );
+    return { ...h, service, pdfService };
+  }
+
+  it('issues an internal revision code without emailing the customer', async () => {
+    const h = createRevisionHarness();
+    h.manager.query.mockResolvedValueOnce([finalizedRequest]).mockResolvedValue([]);
+
+    const result = await h.service.issueCustomEditorRevisionCode(41);
+
+    expect(result).toEqual({ code: expect.stringMatching(/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/), expiresAt: expect.any(Date) });
+    const queries = h.manager.query.mock.calls.map(([query]) => String(query));
+    expect(queries).toContainEqual(expect.stringMatching(/UPDATE custom_photobook_editor_access_codes SET revoked_at = now\(\)/));
+    expect(queries).toContainEqual(expect.stringMatching(/UPDATE custom_photobook_editor_sessions SET revoked_at = now\(\)/));
+    const insert = h.manager.query.mock.calls.find(([query]) => String(query).includes('INSERT INTO custom_photobook_editor_access_codes'));
+    expect(String(insert?.[0])).toContain('is_admin_revision');
+    expect(insert?.[1]).toContain(true);
+    expect(h.emailService.queue).not.toHaveBeenCalled();
+  });
+
+  it('refuses an internal revision code while the customer is still editing', async () => {
+    const h = createRevisionHarness();
+    h.manager.query.mockResolvedValueOnce([{ ...finalizedRequest, status: 'EDITOR_IN_PROGRESS' }]);
+
+    await expect(h.service.issueCustomEditorRevisionCode(41)).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.manager.query).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['SHIPPED', 'DELIVERED', 'CANCELLED'])('refuses an internal revision code once the order is %s', async (orderStatus) => {
+    const h = createRevisionHarness();
+    h.manager.query.mockResolvedValueOnce([{ ...finalizedRequest, order_status: orderStatus }]);
+
+    await expect(h.service.issueCustomEditorRevisionCode(41)).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.manager.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('redeems an internal revision code into a revision session after finalization', async () => {
+    const h = createRevisionHarness();
+    h.manager.query
+      .mockResolvedValueOnce([{ id: '1', request_id: '41', is_admin_revision: true }])
+      .mockResolvedValue([]);
+
+    await expect(h.service.redeemCustomEditorCode({ code: 'ABCD-EFGH-JKLM' })).resolves.toMatchObject({ requestId: 41 });
+
+    const [lookup] = h.manager.query.mock.calls[0];
+    expect(String(lookup)).toMatch(/is_admin_revision[\s\S]*READY_FOR_PRODUCTION/);
+    const session = h.manager.query.mock.calls.find(([query]) => String(query).includes('INSERT INTO custom_photobook_editor_sessions'));
+    expect(String(session?.[0])).toContain('is_admin_revision');
+    expect(session?.[1]).toContain(true);
+  });
+
+  it('opens a finalized photobook only through a revision session', async () => {
+    const revision = createRevisionHarness();
+    revision.dataSource.query
+      .mockResolvedValueOnce([{ request_id: '41', is_admin_revision: true }])
+      .mockResolvedValueOnce([{
+        customer_full_name: 'Ana Cliente', cover_title: 'Japón', requested_theme: 'Japón', status: 'READY_FOR_PRODUCTION',
+        linked_photobook_project_id: '77', front_storage_key: 'photobooks/41/front.png', back_storage_key: null,
+      }]);
+
+    await expect(revision.service.getCustomEditorSession('opaque-session')).resolves.toMatchObject({ adminRevision: true, linkedPhotobookProjectId: 77 });
+    expect(String(revision.dataSource.query.mock.calls[1][0])).toContain('READY_FOR_PRODUCTION');
+
+    const customer = createRevisionHarness();
+    customer.dataSource.query.mockResolvedValueOnce([{ request_id: '41', is_admin_revision: false }]).mockResolvedValueOnce([]);
+
+    await expect(customer.service.getCustomEditorSession('opaque-session')).rejects.toBeInstanceOf(NotFoundException);
+    expect(String(customer.dataSource.query.mock.calls[1][0])).not.toContain('READY_FOR_PRODUCTION');
+  });
+
+  it('saves the revision draft of a finalized photobook but still blocks the customer', async () => {
+    const revision = createRevisionHarness();
+    revision.dataSource.query.mockResolvedValueOnce([{ request_id: '41', is_admin_revision: true }]);
+    revision.manager.query.mockResolvedValueOnce([finalizedRequest]).mockResolvedValue([]);
+
+    await expect(revision.service.saveCustomEditorDraft('opaque-session', revisionState())).resolves.toMatchObject({ ok: true });
+    expect(revision.manager.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE photobook_projects SET draft_state'), ['77', expect.any(String)]);
+
+    const customer = createRevisionHarness();
+    customer.dataSource.query.mockResolvedValueOnce([{ request_id: '41', is_admin_revision: false }]);
+    customer.manager.query.mockResolvedValueOnce([finalizedRequest]);
+
+    await expect(customer.service.saveCustomEditorDraft('opaque-session', revisionState())).rejects.toThrow('Este photobook ya fue finalizado');
+  });
+
+  it('applies a revision by rebuilding pages and regenerating the print PDF without touching order or customer', async () => {
+    const h = createRevisionHarness();
+    h.dataSource.query.mockResolvedValueOnce([{ request_id: '41', is_admin_revision: true }]);
+    h.manager.query.mockImplementation((sql: string) => Promise.resolve(
+      sql.includes('FOR UPDATE') ? [finalizedRequest]
+        : sql.includes('INSERT INTO photobook_pages') ? [{ id: '900' }]
+          : [],
+    ));
+    const createOrder = jest.spyOn(h.service, 'createOrderFromProject');
+
+    await expect(h.service.finalizeCustomEditor('opaque-session', revisionState())).resolves.toEqual({ revision: true, projectId: 77 });
+
+    const queries = h.manager.query.mock.calls.map(([query]) => String(query));
+    expect(queries).toContainEqual(expect.stringContaining('DELETE FROM photobook_pages WHERE project_id = $1'));
+    expect(queries.filter((query) => query.includes('INSERT INTO photobook_pages'))).toHaveLength(30);
+    expect(h.manager.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO photobook_page_slots'), ['900', 777, 0, 'null']);
+    expect(h.manager.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE photobook_projects SET draft_state'), ['77', expect.any(String)]);
+    const note = h.manager.query.mock.calls.find(([query]) => String(query).includes('INSERT INTO order_status_events'));
+    expect(note?.[1]).toEqual(['14', 'IN_PRODUCTION', expect.stringContaining('PixelArt')]);
+    expect(queries.some((query) => query.includes('UPDATE custom_photobook_requests'))).toBe(false);
+    expect(queries.some((query) => /UPDATE photobook_projects\s+SET status/.test(query))).toBe(false);
+    expect(createOrder).not.toHaveBeenCalled();
+    expect(h.publicLinksService.generate).not.toHaveBeenCalled();
+    expect(h.emailService.queue).not.toHaveBeenCalled();
+    expect(h.pdfService.generateAndStore).toHaveBeenCalledWith(77);
+  });
+
+  it.each([
+    ['a different sheet count', revisionState(40)],
+    ['a different cover type', revisionState(30, 'TAPA_DELGADA')],
+  ])('refuses a revision that changes the paid format (%s) before any write', async (_label, state) => {
+    const h = createRevisionHarness();
+    h.dataSource.query.mockResolvedValueOnce([{ request_id: '41', is_admin_revision: true }]);
+    h.manager.query.mockResolvedValueOnce([finalizedRequest]);
+
+    await expect(h.service.finalizeCustomEditor('opaque-session', state)).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.manager.query).toHaveBeenCalledTimes(1);
+    expect(h.pdfService.generateAndStore).not.toHaveBeenCalled();
+  });
+
+  it('refuses to apply a revision once the order has been shipped', async () => {
+    const h = createRevisionHarness();
+    h.dataSource.query.mockResolvedValueOnce([{ request_id: '41', is_admin_revision: true }]);
+    h.manager.query.mockResolvedValueOnce([{ ...finalizedRequest, order_status: 'SHIPPED' }]);
+
+    await expect(h.service.finalizeCustomEditor('opaque-session', revisionState())).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.manager.query).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('PhotobookService.createProject dimensions', () => {
   const baseData = {
     photobookProductId: 1,

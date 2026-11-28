@@ -86,4 +86,73 @@ describe('CustomPhotobookRequestDetailPage', () => {
     expect(screen.getByRole('link', { name: 'Descargar cubierta y lomo PDF' }).getAttribute('href')).toBe('https://assets.test/photobook-renders/77-cover-wrap.pdf');
     expect(fetchMock).toHaveBeenCalledWith('/admin-api/photobook/projects/77/render');
   });
+
+  describe('internal revision access', () => {
+    const REVISION_TITLE = 'Editar photobook (revisión interna)';
+
+    function stubRequestFetch(status: string, revisionResponse?: Response) {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const path = String(input);
+        if (path === '/admin-api/photobook/custom-requests/41') {
+          return new Response(JSON.stringify({ ...baseRequest, status, linkedPhotobookProjectId: 77 }), { status: 200 });
+        }
+        if (path === '/admin-api/photobook/custom-requests/41/revision-code' && revisionResponse) return revisionResponse;
+        return new Response('{}', { status: 404 });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    }
+
+    it.each(['AWAITING_PAYMENT', 'READY_FOR_PRODUCTION'])('offers the internal editor access once the request is %s', async (status) => {
+      stubRequestFetch(status);
+
+      render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+
+      expect(await screen.findByText(REVISION_TITLE)).toBeTruthy();
+      expect(screen.getByText('Genera un acceso interno válido por 24 horas. El cliente no recibe ningún aviso. Úsalo para reemplazar páginas antes de enviar el photobook a imprenta.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Generar acceso al editor' })).toBeTruthy();
+    });
+
+    it.each(['EDITOR_READY', 'EDITOR_IN_PROGRESS', 'CHANGES_REQUESTED'])('hides the internal editor access while the request is %s', async (status) => {
+      stubRequestFetch(status);
+
+      render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+
+      expect(await screen.findByText('Ana Cliente')).toBeTruthy();
+      expect(screen.queryByText(REVISION_TITLE)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Generar acceso al editor' })).toBeNull();
+    });
+
+    it('generates a revision code and links to the access page with the code prefilled', async () => {
+      const expiresAt = '2026-11-28T15:00:00.000Z';
+      const fetchMock = stubRequestFetch(
+        'AWAITING_PAYMENT',
+        new Response(JSON.stringify({ code: 'ABCD-EFGH-JKLM', expiresAt }), { status: 201 }),
+      );
+
+      render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Generar acceso al editor' }));
+
+      const link = await screen.findByRole('link', { name: 'Abrir editor' });
+      expect(link.getAttribute('href')).toBe('/photobooks/acceso?code=ABCD-EFGH-JKLM');
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(screen.getByText('ABCD-EFGH-JKLM')).toBeTruthy();
+      expect(screen.getByText(new Date(expiresAt).toLocaleString('es-PE'), { exact: false })).toBeTruthy();
+      expect(fetchMock).toHaveBeenCalledWith('/admin-api/photobook/custom-requests/41/revision-code', { method: 'POST' });
+    });
+
+    it('shows the API message when the revision access cannot be generated', async () => {
+      stubRequestFetch(
+        'READY_FOR_PRODUCTION',
+        new Response(JSON.stringify({ message: 'El photobook ya fue enviado.' }), { status: 400 }),
+      );
+
+      render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Generar acceso al editor' }));
+
+      expect(await screen.findByText('El photobook ya fue enviado.')).toBeTruthy();
+      expect(screen.queryByRole('link', { name: 'Abrir editor' })).toBeNull();
+    });
+  });
 });

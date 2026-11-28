@@ -87,7 +87,7 @@ const photo = {
 
 type CustomerContact = { name: string; email: string; phone: string };
 
-function renderEditor({ customEditor = false, onChangeFormat, customerContact }: { customEditor?: boolean; onChangeFormat?: (draft: Record<string, unknown>) => void; customerContact?: CustomerContact } = {}) {
+function renderEditor({ customEditor = false, onChangeFormat, customerContact, revisionMode }: { customEditor?: boolean; onChangeFormat?: (draft: Record<string, unknown>) => void; customerContact?: CustomerContact; revisionMode?: boolean } = {}) {
   return render(
     <PhotobookEditorClient
       temaSlug="viaje"
@@ -99,6 +99,7 @@ function renderEditor({ customEditor = false, onChangeFormat, customerContact }:
       customEditor={customEditor}
       onChangeFormat={onChangeFormat}
       customerContact={customerContact}
+      revisionMode={revisionMode}
     />,
   );
 }
@@ -609,6 +610,74 @@ describe('PhotobookEditorClient characterization', () => {
       await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/photobook/custom-editor/finalize', expect.anything()));
       const [, options] = fetchMock.mock.calls.find(([url]) => url === '/api/photobook/custom-editor/finalize')! as unknown as [string, RequestInit];
       expect(JSON.parse(options.body as string).promoCode).toBe('Medida10');
+    });
+  });
+
+  describe('admin revision mode', () => {
+    const REVISION_BANNER = 'Modo revisión PixelArt — Los cambios reemplazan las páginas de este photobook y regeneran el PDF de imprenta. El cliente no recibe ninguna notificación.';
+    const form = {
+      name: 'Cliente PixelArt', email: 'cliente@example.com', phone: '987654321', deliveryAddress: 'Av. Principal 123',
+      deliveryDistrict: 'Yanahuara', deliveryCity: 'Arequipa', deliveryRegion: 'Arequipa', deliveryDepartment: 'Arequipa',
+    };
+    const finalizedDraft = { editorMode: 'CUSTOM_FULL_EDITOR', formatConfigured: true, step: 6, coverType: 'TAPA_DELGADA', pages: draftPages(30), photos: [photo], form, customCoverSurchargeCents: 2500, wantsRush: false };
+
+    function stubRevisionFetch(finalizeResponse: { ok: boolean; body: unknown }) {
+      const fetchMock = vi.fn(async (url: string) => {
+        if (url === '/api/photobook/custom-editor/finalize') return { ok: finalizeResponse.ok, json: async () => finalizeResponse.body };
+        return { ok: true, json: async () => ({ state: finalizedDraft }) };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    }
+
+    it('warns the admin that changes replace the printed pages without notifying the customer', async () => {
+      stubRevisionFetch({ ok: true, body: {} });
+
+      renderEditor({ customEditor: true, revisionMode: true });
+
+      expect((await screen.findByRole('note')).textContent).toBe(REVISION_BANNER);
+    });
+
+    it('does not show the revision banner to customers', async () => {
+      stubRevisionFetch({ ok: true, body: {} });
+
+      renderEditor({ customEditor: true });
+
+      expect(await screen.findByRole('button', { name: 'Continuar al pago' })).toBeTruthy();
+      expect(screen.queryByRole('note')).toBeNull();
+    });
+
+    it('saves the revision without a promotion code and confirms the PDF rebuild instead of redirecting to payment', async () => {
+      const fetchMock = stubRevisionFetch({ ok: true, body: { revision: true, projectId: 77 } });
+      const assign = vi.fn();
+      vi.stubGlobal('location', { ...window.location, assign });
+
+      renderEditor({ customEditor: true, revisionMode: true });
+
+      const save = await screen.findByRole('button', { name: 'Guardar y regenerar PDF' });
+      expect(screen.queryByRole('button', { name: 'Continuar al pago' })).toBeNull();
+      expect(screen.queryByLabelText('Código de promoción')).toBeNull();
+
+      fireEvent.click(save);
+
+      expect(await screen.findByText('Cambios guardados')).toBeTruthy();
+      expect(screen.getByText('El PDF de imprenta se está regenerando y estará disponible en el admin en 1–2 minutos.')).toBeTruthy();
+      const [, options] = fetchMock.mock.calls.find(([url]) => url === '/api/photobook/custom-editor/finalize')! as unknown as [string, RequestInit];
+      expect(JSON.parse(options.body as string)).not.toHaveProperty('promoCode');
+      expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('keeps the admin in the editor with the API message when the revision is rejected', async () => {
+      stubRevisionFetch({ ok: false, body: { message: 'No se puede cambiar la cantidad de hojas en una revisión.' } });
+      const assign = vi.fn();
+      vi.stubGlobal('location', { ...window.location, assign });
+
+      renderEditor({ customEditor: true, revisionMode: true });
+      fireEvent.click(await screen.findByRole('button', { name: 'Guardar y regenerar PDF' }));
+
+      expect(await screen.findByText('No se puede cambiar la cantidad de hojas en una revisión.')).toBeTruthy();
+      expect(screen.queryByText('Cambios guardados')).toBeNull();
+      expect(assign).not.toHaveBeenCalled();
     });
   });
 });

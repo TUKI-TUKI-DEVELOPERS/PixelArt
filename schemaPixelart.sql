@@ -748,6 +748,8 @@ CREATE TABLE IF NOT EXISTS custom_photobook_editor_access_codes (
   revoked_at TIMESTAMPTZ NULL,
   last_redeemed_at TIMESTAMPTZ NULL,
   redeem_count INTEGER NOT NULL DEFAULT 0 CHECK (redeem_count >= 0),
+  -- Internal admin code that reopens a finalized photobook for revision; never emailed.
+  is_admin_revision BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -761,6 +763,7 @@ CREATE TABLE IF NOT EXISTS custom_photobook_editor_sessions (
   token_hash CHAR(64) NOT NULL UNIQUE,
   expires_at TIMESTAMPTZ NOT NULL,
   revoked_at TIMESTAMPTZ NULL,
+  is_admin_revision BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

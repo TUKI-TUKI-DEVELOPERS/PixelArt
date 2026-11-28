@@ -13,11 +13,11 @@ vi.mock("../[temaSlug]/editor/PhotobookEditorClient", () => ({
 }));
 vi.mock("./CustomPhotobookSheetSetup", () => ({ default: ({ correctionNotice }: { correctionNotice?: boolean }) => <div>{correctionNotice ? "Format correction required" : "Format setup"}</div> }));
 
-function stubEditorFetch(state: Record<string, unknown>) {
+function stubEditorFetch(state: Record<string, unknown>, sessionExtras: Record<string, unknown> = {}) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const path = String(input);
     const body = path.endsWith("/session")
-      ? { customerName: "Customer", customerEmail: "customer@example.com", customerPhone: "+51 999 111 222", title: "Book", frontCoverUrl: "/cover.jpg", backCoverUrl: null }
+      ? { customerName: "Customer", customerEmail: "customer@example.com", customerPhone: "+51 999 111 222", title: "Book", frontCoverUrl: "/cover.jpg", backCoverUrl: null, ...sessionExtras }
       : path.endsWith("/products")
         ? [{ id: 8 }]
         : { state };
@@ -64,5 +64,22 @@ describe("CustomPhotobookFullEditorClient", () => {
       customEditor: true,
       customerContact: { name: "Customer", email: "customer@example.com", phone: "+51 999 111 222" },
     });
+    expect(editorProps.last?.revisionMode).toBe(false);
+    expect(typeof editorProps.last?.onChangeFormat).toBe("function");
+  });
+
+  it.each([
+    ["an unconfigured draft", { pages: [] }],
+    ["an unsupported sheet count", { formatConfigured: true, coverType: "TAPA_DELGADA", pages: Array.from({ length: 20 }, () => ({})) }],
+  ])("opens an admin revision session straight in the editor even with %s", async (_label, state) => {
+    stubEditorFetch(state, { adminRevision: true });
+
+    render(<CustomPhotobookFullEditorClient />);
+
+    expect(await screen.findByText("Editor")).toBeTruthy();
+    expect(screen.queryByText("Format setup")).toBeNull();
+    expect(screen.queryByText("Format correction required")).toBeNull();
+    expect(editorProps.last).toMatchObject({ customEditor: true, revisionMode: true, isFormatChangeOpen: false });
+    expect(editorProps.last?.onChangeFormat).toBeUndefined();
   });
 });

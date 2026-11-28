@@ -427,6 +427,9 @@ export async function runSeed(): Promise<void> {
     await client.query(`ALTER TABLE personalized_models ADD COLUMN IF NOT EXISTS slug TEXT`);
     await client.query(`ALTER TABLE personalized_models DROP CONSTRAINT IF EXISTS personalized_models_category_id_slug_key`);
     await client.query(`ALTER TABLE personalized_models ADD CONSTRAINT personalized_models_category_id_slug_key UNIQUE (category_id, slug)`);
+    // Admin revision of finalized custom photobooks (infra/database/migrations/20261128_custom_photobook_admin_revision.sql).
+    await client.query(`ALTER TABLE IF EXISTS custom_photobook_editor_access_codes ADD COLUMN IF NOT EXISTS is_admin_revision BOOLEAN NOT NULL DEFAULT false`);
+    await client.query(`ALTER TABLE IF EXISTS custom_photobook_editor_sessions ADD COLUMN IF NOT EXISTS is_admin_revision BOOLEAN NOT NULL DEFAULT false`);
 
     console.log('[seed] schema migrations ✓');
 
