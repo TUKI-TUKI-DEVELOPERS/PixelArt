@@ -31,6 +31,14 @@ type ProjectRender = {
   generatedAt: string;
 };
 
+type RevisionAccess = {
+  code: string;
+  expiresAt: string;
+};
+
+// Once the customer finalized, the admin can still replace pages through an internal code the customer never sees.
+const REVISION_STATUSES = ["AWAITING_PAYMENT", "READY_FOR_PRODUCTION"];
+
 const COVER_MODE: Record<string, string> = {
   PIXELART_DESIGNED: "PixelArt diseña tapa y contratapa",
   CUSTOMER_ARTWORK: "El cliente tiene un diseño propio",
@@ -50,6 +58,9 @@ export default function CustomPhotobookRequestDetailPage({ params }: { params: P
   const [editorCodeMessage, setEditorCodeMessage] = useState<string | null>(null);
   const [render, setRender] = useState<ProjectRender | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [generatingRevisionAccess, setGeneratingRevisionAccess] = useState(false);
+  const [revisionAccess, setRevisionAccess] = useState<RevisionAccess | null>(null);
+  const [revisionAccessError, setRevisionAccessError] = useState<string | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -92,6 +103,23 @@ export default function CustomPhotobookRequestDetailPage({ params }: { params: P
       setEditorCodeMessage(sendError instanceof Error ? sendError.message : "No pudimos enviar el código de editor.");
     } finally {
       setSendingEditorCode(false);
+    }
+  }
+
+  async function generateRevisionAccess() {
+    if (!request) return;
+    setGeneratingRevisionAccess(true);
+    setRevisionAccess(null);
+    setRevisionAccessError(null);
+    try {
+      const response = await fetch(`/admin-api/photobook/custom-requests/${request.id}/revision-code`, { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "No pudimos generar el acceso al editor.");
+      setRevisionAccess({ code: data.code, expiresAt: data.expiresAt });
+    } catch (generateError) {
+      setRevisionAccessError(generateError instanceof Error ? generateError.message : "No pudimos generar el acceso al editor.");
+    } finally {
+      setGeneratingRevisionAccess(false);
     }
   }
 
@@ -168,6 +196,25 @@ export default function CustomPhotobookRequestDetailPage({ params }: { params: P
               )}
               {renderError && <p className={styles.actionMessage} role="status">{renderError}</p>}
               {!render && !renderError && <p className={styles.actionDescription}>Preparando los archivos finales…</p>}
+            </section>
+          )}
+
+          {REVISION_STATUSES.includes(request.status) && (
+            <section className={styles.actionSection} aria-label="Revisión interna del photobook">
+              <p className={styles.sidebarLabel}>Editar photobook (revisión interna)</p>
+              <p className={styles.actionDescription}>Genera un acceso interno válido por 24 horas. El cliente no recibe ningún aviso. Úsalo para reemplazar páginas antes de enviar el photobook a imprenta.</p>
+              <button className={styles.primaryAction} type="button" onClick={generateRevisionAccess} disabled={generatingRevisionAccess}>
+                {generatingRevisionAccess ? "Generando acceso…" : "Generar acceso al editor"}
+              </button>
+              {revisionAccess && (
+                <div className={styles.revisionAccess} role="status">
+                  <p className={styles.actionDescription}>Código: <strong className={styles.revisionCode}>{revisionAccess.code}</strong></p>
+                  <p className={styles.actionDescription}>Vence: {new Date(revisionAccess.expiresAt).toLocaleString("es-PE")}</p>
+                  {/* A real link instead of window.open so popup blockers never swallow it. */}
+                  <a className={styles.secondaryAction} href={`/photobooks/acceso?code=${encodeURIComponent(revisionAccess.code)}`} target="_blank" rel="noopener noreferrer">Abrir editor</a>
+                </div>
+              )}
+              {revisionAccessError && <p className={styles.actionMessage} role="status">{revisionAccessError}</p>}
             </section>
           )}
         </aside>

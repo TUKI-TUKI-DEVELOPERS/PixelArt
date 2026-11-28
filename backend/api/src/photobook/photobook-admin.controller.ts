@@ -156,6 +156,11 @@ export class PhotobookAdminController {
     return this.service.sendCustomEditorCode(Number(id));
   }
 
+  @Post('custom-requests/:id/revision-code')
+  issueCustomEditorRevisionCode(@Param('id') id: string) {
+    return this.service.issueCustomEditorRevisionCode(Number(id));
+  }
+
   @Post('custom-requests/:id/designs/upload')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 30 * 1024 * 1024 } }))
   uploadCustomCoverArtwork(

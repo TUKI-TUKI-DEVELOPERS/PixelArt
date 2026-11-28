@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import sharp from 'sharp';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { returningRows } from '../common/database/returning-rows';
 import { PhotobookRepositoryPort, CreateProjectData } from './domain/ports/photobook-repository.port';
 import { calculatePhotobookRushFeeCents, calculatePhotobookTotalCents, isValidPhotobookCoverType } from './domain/services/photobook-pricing.service';
@@ -41,6 +41,26 @@ type CustomPhotobookCoverSurface = 'FRONT_COVER' | 'BACK_COVER';
 
 // A 22 cm cover face at ~288 DPI, matching the PDF render target.
 const MIN_CUSTOM_COVER_ARTWORK_PX = 2500;
+
+// The customer edits a custom photobook only until it is finalized; afterwards
+// only an admin revision session (internal code, never emailed) may reopen it.
+const CUSTOMER_EDITOR_STATUSES = ['EDITOR_READY', 'EDITOR_IN_PROGRESS'];
+const ADMIN_REVISION_STATUSES = ['AWAITING_PAYMENT', 'READY_FOR_PRODUCTION'];
+const REVISION_CLOSED_ORDER_STATUSES = ['SHIPPED', 'DELIVERED', 'CANCELLED', 'REJECTED'];
+const CUSTOMER_EDITOR_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const ADMIN_REVISION_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** SQL list of the request statuses a session may open. Built from the constants above only, never from input. */
+function editorStatusesSql(adminRevision: boolean): string {
+  return (adminRevision ? ADMIN_REVISION_STATUSES : CUSTOMER_EDITOR_STATUSES).map((status) => `'${status}'`).join(', ');
+}
+
+function countIncompleteCustomEditorPages(pages: unknown[]): number {
+  return pages.filter((page) => {
+    const slots = typeof page === 'object' && page !== null ? (page as { slots?: unknown[] }).slots : undefined;
+    return !Array.isArray(slots) || !slots.some((slot) => typeof slot === 'object' && slot !== null && Number.isFinite(Number((slot as { id?: unknown; assetId?: unknown }).assetId ?? (slot as { id?: unknown }).id)));
+  }).length;
+}
 
 type CustomPhotobookRequestRow = {
   id: string;
@@ -1173,8 +1193,8 @@ export class PhotobookService {
   }
 
   private async resolveCustomEditorSession(sessionToken: string) {
-    const rows: { request_id: string }[] = await this.dataSource.query(
-      `SELECT request_id
+    const rows: { request_id: string; is_admin_revision?: boolean }[] = await this.dataSource.query(
+      `SELECT request_id, is_admin_revision
        FROM custom_photobook_editor_sessions
        WHERE token_hash = $1
          AND revoked_at IS NULL
@@ -1183,7 +1203,7 @@ export class PhotobookService {
     );
     const session = rows[0];
     if (!session) throw new NotFoundException('Tu sesión de editor ya no está disponible');
-    return Number(session.request_id);
+    return { requestId: Number(session.request_id), adminRevision: session.is_admin_revision === true };
   }
 
   async redeemCustomEditorCode(data: RedeemCustomPhotobookEditorCodeDto) {
@@ -1191,21 +1211,25 @@ export class PhotobookService {
     if (normalizedCode.length !== 12) throw new BadRequestException('Ingresa el código completo de 12 caracteres');
 
     const sessionToken = randomUUID();
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const result = await this.dataSource.transaction(async (manager) => {
-      const rows: { id: string; request_id: string }[] = await manager.query(
-        `SELECT c.id, c.request_id
+      const rows: { id: string; request_id: string; is_admin_revision?: boolean }[] = await manager.query(
+        `SELECT c.id, c.request_id, c.is_admin_revision
          FROM custom_photobook_editor_access_codes c
          JOIN custom_photobook_requests r ON r.id = c.request_id
          WHERE c.code_hash = $1
            AND c.revoked_at IS NULL
            AND c.expires_at > now()
-           AND r.status IN ('EDITOR_READY', 'EDITOR_IN_PROGRESS')
+           AND (
+             (NOT c.is_admin_revision AND r.status IN (${editorStatusesSql(false)}))
+             OR (c.is_admin_revision AND r.status IN (${editorStatusesSql(true)}))
+           )
          FOR UPDATE`,
         [this.hashCustomEditorSecret(normalizedCode)],
       );
       const accessCode = rows[0];
       if (!accessCode) throw new BadRequestException('El código no es válido o ya venció');
+      const adminRevision = accessCode.is_admin_revision === true;
+      const expiresAt = new Date(Date.now() + (adminRevision ? ADMIN_REVISION_TTL_MS : CUSTOMER_EDITOR_SESSION_TTL_MS));
 
       await manager.query(
         `UPDATE custom_photobook_editor_access_codes
@@ -1215,18 +1239,18 @@ export class PhotobookService {
         [accessCode.id],
       );
       await manager.query(
-        `INSERT INTO custom_photobook_editor_sessions (id, request_id, token_hash, expires_at)
-         VALUES ($1, $2, $3, $4)`,
-        [randomUUID(), accessCode.request_id, this.hashCustomEditorSecret(sessionToken), expiresAt],
+        `INSERT INTO custom_photobook_editor_sessions (id, request_id, token_hash, expires_at, is_admin_revision)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [randomUUID(), accessCode.request_id, this.hashCustomEditorSecret(sessionToken), expiresAt, adminRevision],
       );
-      return { requestId: Number(accessCode.request_id) };
+      return { requestId: Number(accessCode.request_id), expiresAt };
     });
 
-    return { sessionToken, expiresAt, requestId: result.requestId };
+    return { sessionToken, expiresAt: result.expiresAt, requestId: result.requestId };
   }
 
   async getCustomEditorSession(sessionToken: string) {
-    const requestId = await this.resolveCustomEditorSession(sessionToken);
+    const { requestId, adminRevision } = await this.resolveCustomEditorSession(sessionToken);
     const rows: { customer_full_name: string; customer_email: string; customer_phone: string; cover_title: string | null; requested_theme: string; status: string; linked_photobook_project_id: string | null; front_storage_key: string | null; back_storage_key: string | null }[] = await this.dataSource.query(
       `SELECT r.customer_full_name, r.customer_email, r.customer_phone, r.cover_title, r.requested_theme, r.status, r.linked_photobook_project_id,
               front_asset.storage_key AS front_storage_key, back_asset.storage_key AS back_storage_key
@@ -1234,7 +1258,7 @@ export class PhotobookService {
        LEFT JOIN assets front_asset ON front_asset.id = r.front_cover_asset_id
        LEFT JOIN assets back_asset ON back_asset.id = r.back_cover_asset_id
        WHERE r.id = $1
-         AND r.status IN ('EDITOR_READY', 'EDITOR_IN_PROGRESS')`,
+         AND r.status IN (${editorStatusesSql(adminRevision)})`,
       [requestId],
     );
     const request = rows[0];
@@ -1249,6 +1273,7 @@ export class PhotobookService {
       customerPhone: request.customer_phone,
       title: request.cover_title || request.requested_theme,
       status: request.status,
+      adminRevision,
       linkedPhotobookProjectId: Number(request.linked_photobook_project_id),
       frontCoverUrl: this.fileStorage.getPublicUrl(request.front_storage_key),
       backCoverUrl: request.back_storage_key ? this.fileStorage.getPublicUrl(request.back_storage_key) : null,
@@ -1256,13 +1281,13 @@ export class PhotobookService {
   }
 
   async getCustomEditorDraft(sessionToken: string) {
-    const requestId = await this.resolveCustomEditorSession(sessionToken);
+    const { requestId, adminRevision } = await this.resolveCustomEditorSession(sessionToken);
     const rows: { draft_state: Record<string, unknown> | null }[] = await this.dataSource.query(
       `SELECT p.draft_state
        FROM custom_photobook_requests r
        JOIN photobook_projects p ON p.id = r.linked_photobook_project_id
        WHERE r.id = $1
-         AND r.status IN ('EDITOR_READY', 'EDITOR_IN_PROGRESS')`,
+         AND r.status IN (${editorStatusesSql(adminRevision)})`,
       [requestId],
     );
     if (!rows[0]) throw new NotFoundException('El editor todavía no está disponible para esta solicitud');
@@ -1270,7 +1295,7 @@ export class PhotobookService {
   }
 
   async saveCustomEditorDraft(sessionToken: string, state: Record<string, unknown>) {
-    const requestId = await this.resolveCustomEditorSession(sessionToken);
+    const { requestId, adminRevision } = await this.resolveCustomEditorSession(sessionToken);
     return this.dataSource.transaction(async (manager) => {
       const rows: { id: string; status: string; linked_photobook_project_id: string | null }[] = await manager.query(
         `SELECT id, status, linked_photobook_project_id
@@ -1281,13 +1306,16 @@ export class PhotobookService {
       );
       const request = rows[0];
       if (!request?.linked_photobook_project_id) throw new NotFoundException('El editor todavía no está disponible para esta solicitud');
-      if (request.status === 'READY_FOR_PRODUCTION') throw new BadRequestException('Este photobook ya fue finalizado');
-      if (!['EDITOR_READY', 'EDITOR_IN_PROGRESS'].includes(request.status)) throw new BadRequestException('Este editor ya no está disponible');
+      if (!adminRevision && request.status === 'READY_FOR_PRODUCTION') throw new BadRequestException('Este photobook ya fue finalizado');
+      const allowedStatuses = adminRevision ? ADMIN_REVISION_STATUSES : CUSTOMER_EDITOR_STATUSES;
+      if (!allowedStatuses.includes(request.status)) throw new BadRequestException('Este editor ya no está disponible');
 
+      // A revision only edits the working copy; the print pages change when it is applied.
       await manager.query(
         `UPDATE photobook_projects SET draft_state = $2::jsonb, updated_at = now() WHERE id = $1`,
         [request.linked_photobook_project_id, JSON.stringify(state)],
       );
+      if (adminRevision) return { ok: true, status: request.status };
       await manager.query(
         `UPDATE custom_photobook_requests
          SET status = CASE WHEN status = 'EDITOR_READY' THEN 'EDITOR_IN_PROGRESS'::custom_photobook_request_status ELSE status END,
@@ -1300,7 +1328,8 @@ export class PhotobookService {
   }
 
   async finalizeCustomEditor(sessionToken: string, state: Record<string, unknown>, promoCode?: string) {
-    const requestId = await this.resolveCustomEditorSession(sessionToken);
+    const { requestId, adminRevision } = await this.resolveCustomEditorSession(sessionToken);
+    if (adminRevision) return this.applyCustomEditorRevision(requestId, state);
     const code = promoCodeOrNull(promoCode);
     let promotion: AppliedOrderPromotion | null = null;
     const result = await this.dataSource.transaction(async (manager) => {
@@ -1327,12 +1356,9 @@ export class PhotobookService {
       if (typeof customCoverSurchargeCents !== 'number' || !Number.isSafeInteger(customCoverSurchargeCents) || customCoverSurchargeCents < 0) {
         throw new BadRequestException('Ingresa un importe válido para ambas tapas (en céntimos, sin decimales).');
       }
-      const incompletePages = pages.filter((page) => {
-        const slots = typeof page === 'object' && page !== null ? (page as { slots?: unknown[] }).slots : undefined;
-        return !Array.isArray(slots) || !slots.some((slot) => typeof slot === 'object' && slot !== null && Number.isFinite(Number((slot as { id?: unknown; assetId?: unknown }).assetId ?? (slot as { id?: unknown }).id)));
-      });
-      if (incompletePages.length > 0) {
-        throw new BadRequestException(`Completa las ${incompletePages.length} página${incompletePages.length === 1 ? '' : 's'} pendientes antes de finalizar tu photobook.`);
+      const incompletePages = countIncompleteCustomEditorPages(pages);
+      if (incompletePages > 0) {
+        throw new BadRequestException(`Completa las ${incompletePages} página${incompletePages === 1 ? '' : 's'} pendientes antes de finalizar tu photobook.`);
       }
       const form = typeof state.form === 'object' && state.form !== null ? state.form as Record<string, unknown> : {};
       const requiredFields: [string, string][] = [
@@ -1350,35 +1376,7 @@ export class PhotobookService {
         promotion = quote.promotion;
       }
 
-      await manager.query(`DELETE FROM photobook_project_assets WHERE project_id = $1`, [request.linked_photobook_project_id]);
-      await manager.query(`DELETE FROM photobook_pages WHERE project_id = $1`, [request.linked_photobook_project_id]);
-
-      const assetIds = new Set<number>();
-      for (const [index, page] of pages.entries()) {
-        const pageData = page as { pageNumber?: number; layoutKey?: string; slots?: unknown[]; slotPositions?: Record<string, unknown> };
-        const inserted: { id: string }[] = await manager.query(
-          `INSERT INTO photobook_pages (project_id, page_number, layout_key)
-           VALUES ($1, $2, $3)
-           RETURNING id`,
-          [request.linked_photobook_project_id, pageData.pageNumber ?? index + 1, pageData.layoutKey ?? 'FULL_1'],
-        );
-        for (const [slotIndex, slot] of (pageData.slots ?? []).entries()) {
-          const assetId = typeof slot === 'object' && slot !== null ? Number((slot as { id?: unknown; assetId?: unknown }).assetId ?? (slot as { id?: unknown }).id) : NaN;
-          if (!Number.isFinite(assetId)) continue;
-          assetIds.add(assetId);
-          await manager.query(
-            `INSERT INTO photobook_page_slots (page_id, asset_id, slot_index, crop_data)
-             VALUES ($1, $2, $3, $4::jsonb)`,
-            [inserted[0].id, assetId, slotIndex, JSON.stringify(pageData.slotPositions?.[String(slotIndex)] ?? null)],
-          );
-        }
-      }
-      for (const assetId of assetIds) {
-        await manager.query(
-          `INSERT INTO photobook_project_assets (project_id, asset_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-          [request.linked_photobook_project_id, assetId],
-        );
-      }
+      await this.replaceCustomEditorPages(manager, request.linked_photobook_project_id, pages);
 
       await manager.query(
         `UPDATE photobook_projects
@@ -1410,12 +1408,142 @@ export class PhotobookService {
     });
 
     const order = await this.createOrderFromProject(result.projectId, promotion);
-    if (this.pdfService) {
-      void this.pdfService.generateAndStore(result.projectId).catch((err: Error) => {
-        this.logger.error(`Error generando PDF final para photobook a medida #${result.projectId}: ${err.message}`);
-      });
-    }
+    this.regenerateCustomPhotobookPdf(result.projectId);
     return { ...result, order };
+  }
+
+  /**
+   * Issues an internal code that reopens a finalized custom photobook in the
+   * editor for an admin revision. It is returned to the admin only — never
+   * emailed — and revokes every previous code and session of the request, so
+   * the customer cannot get back in.
+   */
+  async issueCustomEditorRevisionCode(requestId: number) {
+    const code = this.generateCustomEditorCode();
+    const expiresAt = new Date(Date.now() + ADMIN_REVISION_TTL_MS);
+    await this.dataSource.transaction(async (manager) => {
+      const rows: { status: string; linked_photobook_project_id: string | null; order_status: string | null }[] = await manager.query(
+        `SELECT r.status, r.linked_photobook_project_id, o.status AS order_status
+         FROM custom_photobook_requests r
+         LEFT JOIN orders o ON o.photobook_project_id = r.linked_photobook_project_id
+         WHERE r.id = $1
+         ORDER BY o.id DESC NULLS LAST
+         LIMIT 1
+         FOR UPDATE OF r`,
+        [requestId],
+      );
+      const request = rows[0];
+      if (!request?.linked_photobook_project_id) throw new NotFoundException('Solicitud de photobook a medida no encontrada');
+      this.assertCustomEditorRevisionAllowed(request.status, request.order_status);
+
+      await manager.query(`UPDATE custom_photobook_editor_access_codes SET revoked_at = now() WHERE request_id = $1 AND revoked_at IS NULL`, [requestId]);
+      await manager.query(`UPDATE custom_photobook_editor_sessions SET revoked_at = now() WHERE request_id = $1 AND revoked_at IS NULL`, [requestId]);
+      await manager.query(
+        `INSERT INTO custom_photobook_editor_access_codes (request_id, code_hash, expires_at, is_admin_revision)
+         VALUES ($1, $2, $3, $4)`,
+        [requestId, this.hashCustomEditorSecret(this.normalizeCustomEditorCode(code)), expiresAt, true],
+      );
+    });
+    return { code, expiresAt };
+  }
+
+  /**
+   * Replaces the print pages of a finalized custom photobook with the revised
+   * editor state and regenerates its PDF. The paid format (sheet count and
+   * cover type) cannot change, and the order, payment and customer are untouched.
+   */
+  private async applyCustomEditorRevision(requestId: number, state: Record<string, unknown>) {
+    const projectId = await this.dataSource.transaction(async (manager) => {
+      const rows: { status: string; linked_photobook_project_id: string | null; page_count: number | string | null; cover_type: string | null; order_id: string | null; order_status: string | null }[] = await manager.query(
+        `SELECT r.status, r.linked_photobook_project_id, p.page_count, p.cover_type, o.id AS order_id, o.status AS order_status
+         FROM custom_photobook_requests r
+         JOIN photobook_projects p ON p.id = r.linked_photobook_project_id
+         LEFT JOIN orders o ON o.photobook_project_id = p.id
+         WHERE r.id = $1
+         ORDER BY o.id DESC NULLS LAST
+         LIMIT 1
+         FOR UPDATE OF r`,
+        [requestId],
+      );
+      const request = rows[0];
+      if (!request?.linked_photobook_project_id) throw new NotFoundException('El editor todavía no está disponible para esta solicitud');
+      this.assertCustomEditorRevisionAllowed(request.status, request.order_status);
+
+      const pages = Array.isArray(state.pages) ? state.pages : [];
+      if (pages.length !== Number(request.page_count) || state.coverType !== request.cover_type) {
+        throw new BadRequestException('En la revisión no se puede cambiar la cantidad de hojas ni el tipo de tapa.');
+      }
+      const incompletePages = countIncompleteCustomEditorPages(pages);
+      if (incompletePages > 0) {
+        throw new BadRequestException(`Completa las ${incompletePages} página${incompletePages === 1 ? '' : 's'} pendientes antes de guardar la revisión.`);
+      }
+
+      await this.replaceCustomEditorPages(manager, request.linked_photobook_project_id, pages);
+      await manager.query(
+        `UPDATE photobook_projects SET draft_state = $2::jsonb, updated_at = now() WHERE id = $1`,
+        [request.linked_photobook_project_id, JSON.stringify(state)],
+      );
+      if (request.order_id && request.order_status) {
+        await manager.query(
+          `INSERT INTO order_status_events (order_id, old_status, new_status, note)
+           VALUES ($1, $2::order_status, $2::order_status, $3)`,
+          [request.order_id, request.order_status, 'Páginas editadas por PixelArt (revisión interna); PDF de imprenta regenerado'],
+        );
+      }
+      return Number(request.linked_photobook_project_id);
+    });
+
+    this.regenerateCustomPhotobookPdf(projectId);
+    return { revision: true as const, projectId };
+  }
+
+  private assertCustomEditorRevisionAllowed(requestStatus: string, orderStatus: string | null) {
+    if (!ADMIN_REVISION_STATUSES.includes(requestStatus)) {
+      throw new BadRequestException('Este photobook todavía no fue finalizado por el cliente; no admite una revisión interna.');
+    }
+    if (orderStatus && REVISION_CLOSED_ORDER_STATUSES.includes(orderStatus)) {
+      throw new BadRequestException('Este photobook ya fue enviado o su orden está cerrada; no se puede editar.');
+    }
+  }
+
+  /** Rebuilds the print pages, slots and project assets of a project from the editor state. */
+  private async replaceCustomEditorPages(manager: EntityManager, projectId: string, pages: unknown[]) {
+    await manager.query(`DELETE FROM photobook_project_assets WHERE project_id = $1`, [projectId]);
+    await manager.query(`DELETE FROM photobook_pages WHERE project_id = $1`, [projectId]);
+
+    const assetIds = new Set<number>();
+    for (const [index, page] of pages.entries()) {
+      const pageData = page as { pageNumber?: number; layoutKey?: string; slots?: unknown[]; slotPositions?: Record<string, unknown> };
+      const inserted: { id: string }[] = await manager.query(
+        `INSERT INTO photobook_pages (project_id, page_number, layout_key)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        [projectId, pageData.pageNumber ?? index + 1, pageData.layoutKey ?? 'FULL_1'],
+      );
+      for (const [slotIndex, slot] of (pageData.slots ?? []).entries()) {
+        const assetId = typeof slot === 'object' && slot !== null ? Number((slot as { id?: unknown; assetId?: unknown }).assetId ?? (slot as { id?: unknown }).id) : NaN;
+        if (!Number.isFinite(assetId)) continue;
+        assetIds.add(assetId);
+        await manager.query(
+          `INSERT INTO photobook_page_slots (page_id, asset_id, slot_index, crop_data)
+           VALUES ($1, $2, $3, $4::jsonb)`,
+          [inserted[0].id, assetId, slotIndex, JSON.stringify(pageData.slotPositions?.[String(slotIndex)] ?? null)],
+        );
+      }
+    }
+    for (const assetId of assetIds) {
+      await manager.query(
+        `INSERT INTO photobook_project_assets (project_id, asset_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [projectId, assetId],
+      );
+    }
+  }
+
+  private regenerateCustomPhotobookPdf(projectId: number) {
+    if (!this.pdfService) return;
+    void this.pdfService.generateAndStore(projectId).catch((err: Error) => {
+      this.logger.error(`Error generando PDF final para photobook a medida #${projectId}: ${err.message}`);
+    });
   }
 
   async sendCustomEditorCode(requestId: number) {

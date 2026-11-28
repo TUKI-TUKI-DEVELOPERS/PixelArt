@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 function normalizeCode(value: string) {
@@ -13,6 +13,12 @@ export default function CustomPhotobookCodeAccessClient() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Admin revision links arrive as ?code=...; prefill it but still let a person press the button.
+  useEffect(() => {
+    const linkedCode = new URLSearchParams(window.location.search).get("code");
+    if (linkedCode) setCode(normalizeCode(linkedCode));
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
