@@ -357,7 +357,7 @@ export default function PhotobookEditorCore(ctx: Props) {
         </div>
       ) : (
         <div style={{ textAlign: "center", padding: "32px 24px", color: "#a09080", fontSize: 14 }}>
-          Sube fotos y presioná Auto-distribuir
+          Sube fotos y presiona Auto-distribuir
         </div>
       )}
 

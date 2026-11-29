@@ -73,9 +73,18 @@ printf 'POSTGRES_USER=pixelart\nPOSTGRES_DB=pixelart\n' > "$TMP/env"
 repo="$ROOT/infra/database/migrations"
 # Data the repo migrations are expected to change (seed.ts normally inserts it).
 sql "INSERT INTO photobook_themes (name, cover_preview_key, cover_template_key) VALUES ('Bodas', 'themes/bodas/preview.jpg', 'themes/bodas/template.psd')" >/dev/null
+# Production lacks this CHECK (audit 2026-11-28); orders keeps the fresh-schema one.
+sql "ALTER TABLE photobook_projects DROP CONSTRAINT photobook_projects_rush_fee_cents_check" >/dev/null
+rush_fee_checks() {
+  query_is "SELECT string_agg(conname, ',') FROM pg_constraint WHERE contype = 'c' AND conrelid = '$1'::regclass AND pg_get_constraintdef(oid) = 'CHECK ((rush_fee_cents >= 0))'" "$2"
+}
 check "repo migrations apply on a fresh schema" migrate "$repo"
 check "the Bodas theme without artwork is hidden" \
   query_is "SELECT is_active FROM photobook_themes WHERE name = 'Bodas'" f
+check "a missing rush_fee_cents CHECK is added with the schema's name" \
+  rush_fee_checks photobook_projects photobook_projects_rush_fee_cents_check
+check "an existing rush_fee_cents CHECK is left alone" \
+  rush_fee_checks orders orders_rush_fee_cents_check
 check "a second run has nothing to apply" migrate "$repo"
 check "  … and says so" output_has "nothing to apply"
 archived_names="$(cd "$repo/archive" && printf "'%s'," *.sql)"

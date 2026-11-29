@@ -1272,8 +1272,8 @@ export default function WizardSection({ accent, dbIds, variants, templates, libr
   // texto no vacío pasaba (letras en el teléfono, cualquier cosa en el email).
   const emailFormatValid = EMAIL_RE.test(form.customerEmail.trim());
   const phoneFormatValid = PHONE_RE.test(form.customerPhone.trim());
-  const emailError = form.customerEmail && !emailFormatValid ? "Ingresá un email válido (ej. nombre@correo.com)" : undefined;
-  const phoneError = form.customerPhone && !phoneFormatValid ? "Ingresá un teléfono válido (solo números, 6 a 15 dígitos)" : undefined;
+  const emailError = form.customerEmail && !emailFormatValid ? "Ingresa un email válido (ej. nombre@correo.com)" : undefined;
+  const phoneError = form.customerPhone && !phoneFormatValid ? "Ingresa un teléfono válido (solo números, 6 a 15 dígitos)" : undefined;
 
   const step7Valid =
     !!form.customerFullName &&
@@ -2192,7 +2192,7 @@ export default function WizardSection({ accent, dbIds, variants, templates, libr
                 <div>
                   <h3 style={{ margin: "0 0 4px 0", fontSize: "22px", fontWeight: 700 }}>Fotos de los hermanos</h3>
                   <p style={{ margin: "0 0 20px 0", fontSize: "14px", color: "#666" }}>
-                    Las fotos de {deceasedName} ya las subiste. Ahora contanos quiénes más aparecen en el libro.
+                    Las fotos de {deceasedName} ya las subiste. Ahora cuéntanos quiénes más aparecen en el libro.
                   </p>
 
                   <p style={{ margin: "0 0 12px 0", fontSize: "15px", fontWeight: 600, color: "#333" }}>Selecciona la cantidad de hermanos.</p>

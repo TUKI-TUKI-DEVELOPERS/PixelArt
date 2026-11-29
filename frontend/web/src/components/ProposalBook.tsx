@@ -233,7 +233,7 @@ export default function ProposalBook({ proposals, onZoom }: { proposals: Proposa
         <div style={{ textAlign: "center", fontSize: "13px", color: "#6b7280" }}>
           Propuesta {currentSpread + 1} de {proposals.length}
           <span style={{ margin: "0 8px", color: "#d1d5db" }}>|</span>
-          Arrastrá las esquinas o usá las flechas
+          Arrastra las esquinas o usa las flechas
         </div>
       )}
     </div>

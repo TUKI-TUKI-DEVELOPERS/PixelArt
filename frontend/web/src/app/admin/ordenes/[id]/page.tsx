@@ -98,13 +98,13 @@ async function generateCustomBookPdf(orderId: number): Promise<StandardPdfRender
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     const message = typeof body?.message === "string" ? body.message : Array.isArray(body?.message) ? body.message.join(" ") : null;
-    throw new Error(message || "No se pudo generar el PDF. Revisá los archivos de impresión e intentá nuevamente.");
+    throw new Error(message || "No se pudo generar el PDF. Revisa los archivos de impresión e intenta nuevamente.");
   }
   const renderResponse = await fetch(`/admin-api/orders/${orderId}/render`);
-  if (!renderResponse.ok) throw new Error("El PDF se generó, pero no se pudo recuperar. Actualizá la página e intentá nuevamente.");
+  if (!renderResponse.ok) throw new Error("El PDF se generó, pero no se pudo recuperar. Actualiza la página e intenta nuevamente.");
   const render = await renderResponse.json();
   if (typeof render?.pdfUrl !== "string" || typeof render?.generatedAt !== "string") {
-    throw new Error("El PDF se generó, pero la respuesta no contiene un archivo válido. Actualizá la página e intentá nuevamente.");
+    throw new Error("El PDF se generó, pero la respuesta no contiene un archivo válido. Actualiza la página e intenta nuevamente.");
   }
   return render;
 }
@@ -935,7 +935,7 @@ export default function OrdenDetallePage() {
           <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6" }}>
             <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Diseño del libro</span>
             <div style={{ fontSize: "12px", color: "#9ca3af", marginTop: "2px" }}>
-              Página de degradado + dedicatoria se generan solas — nada de esto se sube a mano. El texto sale del cliente pero podés editarlo antes de mandarlo al PDF.
+              Página de degradado + dedicatoria se generan solas — nada de esto se sube a mano. El texto sale del cliente pero puedes editarlo antes de mandarlo al PDF.
             </div>
           </div>
           <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}>
@@ -955,7 +955,7 @@ export default function OrdenDetallePage() {
                 }}
                 maxLength={MAX_DEDICATION_CHARS}
                 rows={4}
-                placeholder="El cliente todavía no dejó una dedicatoria — podés escribir una acá."
+                placeholder="El cliente todavía no dejó una dedicatoria — puedes escribir una acá."
                 style={{ width: "100%", padding: "10px 12px", borderRadius: "8px", border: "1px solid #e5e7eb", fontFamily: "inherit", fontSize: "13px", color: "#111", resize: "vertical" }}
               />
               <div style={{ marginTop: "4px", fontSize: "11px", color: dedicationDraft.length >= MAX_DEDICATION_CHARS ? "#dc2626" : "#9ca3af", textAlign: "right" }}>
@@ -1165,7 +1165,7 @@ export default function OrdenDetallePage() {
 
                 {/* ── Add-on — página de venta cruzada, SIN IA (maquetación
                     local con datos del catálogo). El botón la materializa
-                    como imagen para revisar antes de confirmar; si preferís
+                    como imagen para revisar antes de confirmar; si prefieres
                     subir algo manual, ese upload sigue abajo y tiene
                     prioridad sobre esto. ── */}
                 <div style={{ fontSize: "11px", fontWeight: 700, color: "#7c3aed", textTransform: "uppercase", letterSpacing: "0.4px", marginTop: "4px" }}>
@@ -1429,7 +1429,7 @@ export default function OrdenDetallePage() {
                           ? "Se genera sola con los colores elegidos abajo"
                           : dedicationDraft
                           ? `"${dedicationDraft.length > 70 ? dedicationDraft.slice(0, 70) + "…" : dedicationDraft}"`
-                          : "Sin texto todavía — completalo en “Diseño del libro”"}
+                          : "Sin texto todavía — complétalo en “Diseño del libro”"}
                       </div>
                     </div>
                     <span style={{ fontSize: "10px", fontWeight: 700, color: "#7c3aed", background: "#ede9fe", borderRadius: "999px", padding: "3px 10px", flexShrink: 0 }}>
@@ -1600,7 +1600,7 @@ export default function OrdenDetallePage() {
                             setCbPdfSuccess(true);
                             setTimeout(() => setCbPdfSuccess(false), 4000);
                           } catch (err) {
-                            setCbPdfError(err instanceof Error ? err.message : "No se pudo generar el PDF. Revisá los archivos e intentá nuevamente.");
+                            setCbPdfError(err instanceof Error ? err.message : "No se pudo generar el PDF. Revisa los archivos e intenta nuevamente.");
                           }
                       finally { setCbPdfGenerating(false); }
                     }}
@@ -1628,7 +1628,7 @@ export default function OrdenDetallePage() {
                 <div style={{ fontSize: "13px", color: "#6b7280" }}>
                   {printAssets.filter((a) => a.status === "CONFIRMED" && a.assetType !== "ADDON").length < 2 + (data.templateSelections?.length ?? 0) * 2
                     ? "Sube todos los archivos para habilitar la generación del PDF."
-                    : "Todos los archivos están listos. Podés generar el PDF."}
+                    : "Todos los archivos están listos. Puedes generar el PDF."}
                 </div>
                 <button
                   disabled={cbPdfGenerating || printAssets.filter((a) => a.status === "CONFIRMED" && a.assetType !== "ADDON").length < 2 + (data.templateSelections?.length ?? 0) * 2}
@@ -1645,7 +1645,7 @@ export default function OrdenDetallePage() {
                             setCbPdfSuccess(true);
                             setTimeout(() => setCbPdfSuccess(false), 4000);
                           } catch (err) {
-                            setCbPdfError(err instanceof Error ? err.message : "No se pudo generar el PDF. Revisá los archivos e intentá nuevamente.");
+                            setCbPdfError(err instanceof Error ? err.message : "No se pudo generar el PDF. Revisa los archivos e intenta nuevamente.");
                           }
                     finally { setCbPdfGenerating(false); }
                   }}
@@ -1675,7 +1675,7 @@ export default function OrdenDetallePage() {
             {feedbackLink ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div style={{ fontSize: "13px", color: "#6b7280" }}>
-                  Compartí este link con el cliente cuando hayas entregado su pedido.
+                  Comparte este link con el cliente cuando hayas entregado su pedido.
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                   <code style={{ flex: 1, fontSize: "12px", background: "#f3f4f6", color: "#374151", padding: "8px 12px", borderRadius: "8px", wordBreak: "break-all" }}>{feedbackLink}</code>

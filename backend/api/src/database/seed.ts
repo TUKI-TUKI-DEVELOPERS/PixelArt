@@ -1757,7 +1757,7 @@ export async function runSeed(): Promise<void> {
     `);
     if (plantillasSinContenido.length > 0) {
       const total = plantillasSinContenido.reduce((n, r) => n + Number(r.faltan), 0);
-      console.warn(`⚠️  [seed] ${total} plantilla(s) activa(s) SIN contenido de prompt — revisá el backfill de estos libros (¿matchea por template_preview_key?):`);
+      console.warn(`⚠️  [seed] ${total} plantilla(s) activa(s) SIN contenido de prompt — revisa el backfill de estos libros (¿matchea por template_preview_key?):`);
       for (const r of plantillasSinContenido) console.warn(`   - ${r.name}: ${r.faltan}`);
     } else {
       console.log('[seed] ✓ todas las plantillas activas tienen contenido de prompt');

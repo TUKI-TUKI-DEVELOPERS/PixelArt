@@ -67,7 +67,7 @@ export const BLOG_POSTS: BlogPost[] = [
       'Sebastián y Camila llevaban cuatro años juntos cuando él decidió que era hora. Pero quería algo diferente, algo que ella no olvidara aunque pasaran cincuenta años.',
       'Eligió el libro "10 Razones por las que Te Amo" de PIXELART. Subió las fotos de sus viajes, de las noches de película, de la vez que ella se cayó de la bicicleta y se rió más fuerte que nadie. La IA construyó cada escena como si hubiera estado ahí.',
       'La noche de la propuesta reservó su restaurante favorito de siempre —no el más caro, sino el más suyo, donde pidieron el mismo plato la primera vez que salieron. Guardó el libro en una bolsa debajo de la mesa.',
-      'La cena iba tranquila, con esa comodidad que da conocer a alguien de verdad. Cuando llegaron los postres, él lo sacó, nervioso y sonriendo. "Esto es para vos".',
+      'La cena iba tranquila, con esa comodidad que da conocer a alguien de verdad. Cuando llegaron los postres, él lo sacó, nervioso y sonriendo. "Esto es para ti".',
       'Camila lo abrió. Empezó a pasar páginas: recuerdos, momentos, pequeñas razones escritas con sus palabras y sus fotos. Se rió en la primera página. Respiró hondo en la tercera. Para la séptima ya tenía los ojos brillantes.',
       'Cuando levantó la mirada, él ya estaba de rodillas.',
       'Ella se llevó la mano al pecho, incrédula, con esas lágrimas que no son de tristeza sino de algo mucho más grande. Dijo que sí antes de que él terminara la pregunta.',

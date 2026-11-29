@@ -736,7 +736,7 @@ export default function SolicitudDetallePage() {
           </span>
         </div>
         <p style={{ margin: "0 0 18px 0", fontSize: "13px", color: "#9ca3af" }}>
-          Subí el diseño terminado para cada plantilla. Se aplicará marca de agua antes de mostrárselo al cliente.
+          Sube el diseño terminado para cada plantilla. Se aplicará marca de agua antes de mostrárselo al cliente.
         </p>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
@@ -927,7 +927,7 @@ export default function SolicitudDetallePage() {
                     Link expirado — sin pago
                     {expiresAt && <span style={{ fontWeight: 500, color: "#f97316", marginLeft: "8px", fontSize: "12px" }}>· Venció el {expiresAt.toLocaleDateString("es-PE", { day: "numeric", month: "long" })}</span>}
                   </div>
-                  <div style={{ fontSize: "13px", color: "#9a3412" }}>El cliente ya no puede acceder. Renová el link para que pueda completar el pago.</div>
+                  <div style={{ fontSize: "13px", color: "#9a3412" }}>El cliente ya no puede acceder. Renueva el link para que pueda completar el pago.</div>
                 </div>
                 <button
                   disabled={reissuingCheckout}

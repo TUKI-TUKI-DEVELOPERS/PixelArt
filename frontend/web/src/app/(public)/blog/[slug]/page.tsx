@@ -226,7 +226,7 @@ export default async function BlogPostPage({ params }: Props) {
               lineHeight: 1.6,
             }}
           >
-            Creá tu propia historia. Subí tus fotos y recibí un libro único hecho con IA.
+            Crea tu propia historia. Sube tus fotos y recibe un libro único hecho con IA.
           </p>
           <Link
             href={post.bookHref}

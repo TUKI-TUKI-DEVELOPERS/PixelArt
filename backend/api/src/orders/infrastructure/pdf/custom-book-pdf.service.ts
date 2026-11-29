@@ -381,7 +381,7 @@ export class CustomBookPdfService {
     const cover = rows.find((r) => r.asset_type === 'COVER');
     const backCover = rows.find((r) => r.asset_type === 'BACK_COVER');
     if (!cover || !backCover || !assetMap.has(cover.storage_key) || !assetMap.has(backCover.storage_key)) {
-      throw new BadRequestException('No se puede generar el PDF: falta la portada o contraportada requerida. Revisá los archivos de impresión y volvé a intentar.');
+      throw new BadRequestException('No se puede generar el PDF: falta la portada o contraportada requerida. Revisa los archivos de impresión y vuelve a intentarlo.');
     }
     const addon = rows.find((r) => r.asset_type === 'ADDON');
     const templateRows = rows.filter((r) => r.asset_type === 'TEMPLATE');
@@ -406,7 +406,7 @@ export class CustomBookPdfService {
   private describeUnavailableSource(row: PrintAssetRow): string {
     const kind = row.asset_type === 'TEMPLATE' ? 'plantilla' : row.asset_type === 'ADDON' ? 'complemento' : row.asset_type === 'COVER' ? 'portada' : 'contraportada';
     const descriptor = row.slot_index ? ` en la posición ${row.slot_index}${row.page_part && row.page_part !== 'ONLY' ? ` (${row.page_part})` : ''}` : '';
-    return `No se pudo preparar la ${kind}${descriptor} necesaria para el PDF. Revisá o volvé a cargar ese archivo de impresión y luego intentá generar nuevamente.`;
+    return `No se pudo preparar la ${kind}${descriptor} necesaria para el PDF. Revisa o vuelve a cargar ese archivo de impresión y luego intenta generarlo nuevamente.`;
   }
 
   /** Extraído de buildHtml() para reusarlo también en renderAddonPreview()
