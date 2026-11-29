@@ -71,7 +71,11 @@ printf 'POSTGRES_USER=pixelart\nPOSTGRES_DB=pixelart\n' > "$TMP/env"
 # They must apply on top of a fresh schemaPixelart.sql (so: idempotent), and a
 # second run must find nothing to do.
 repo="$ROOT/infra/database/migrations"
+# Data the repo migrations are expected to change (seed.ts normally inserts it).
+sql "INSERT INTO photobook_themes (name, cover_preview_key, cover_template_key) VALUES ('Bodas', 'themes/bodas/preview.jpg', 'themes/bodas/template.psd')" >/dev/null
 check "repo migrations apply on a fresh schema" migrate "$repo"
+check "the Bodas theme without artwork is hidden" \
+  query_is "SELECT is_active FROM photobook_themes WHERE name = 'Bodas'" f
 check "a second run has nothing to apply" migrate "$repo"
 check "  … and says so" output_has "nothing to apply"
 archived_names="$(cd "$repo/archive" && printf "'%s'," *.sql)"

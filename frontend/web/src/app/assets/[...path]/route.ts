@@ -19,6 +19,9 @@ const FORWARDED_RESPONSE_HEADERS = [
   'cache-control',
 ];
 const PASSTHROUGH_STATUSES = new Set([200, 206, 304]);
+// Bounds the wait for storage's response headers only; once they arrive the
+// body streams for as long as the transfer needs.
+const UPSTREAM_HEADERS_TIMEOUT_MS = 15_000;
 
 function storageBaseUrl(): string {
   // MINIO_INTERNAL_URL: Docker-internal MinIO (http://minio:9000); MinIO is never public in prod.
@@ -34,28 +37,73 @@ function notFound(): NextResponse {
   });
 }
 
+function gatewayError(status: 502 | 504): NextResponse {
+  return new NextResponse(status === 504 ? 'Gateway Timeout' : 'Bad Gateway', { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+function objectUrl(key: string): string {
+  return `${storageBaseUrl()}/${key.split('/').map((segment) => encodeURIComponent(segment)).join('/')}`;
+}
+
+/**
+ * DB keys are NFC while objects uploaded from macOS carry NFD names (the API
+ * hands out NFD URLs), so a miss in one form is retried once in the other.
+ * Null when both forms are the same string (e.g. ASCII keys).
+ */
+function alternateNormalization(key: string): string | null {
+  const nfd = key.normalize('NFD');
+  const alternate = nfd !== key ? nfd : key.normalize('NFC');
+  return alternate !== key ? alternate : null;
+}
+
+/**
+ * Releases an upstream body we are not going to forward. Never awaited: under
+ * Next's patched fetch the body can be one branch of a tee, and its cancel()
+ * waits for the other branch, which nobody reads, so awaiting it hung every
+ * GET for a missing object.
+ */
+function discardBody(response: Response): void {
+  response.body?.cancel().catch(() => {});
+}
+
+async function fetchObject(key: string, init: RequestInit): Promise<Response | 'timeout' | 'unreachable'> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, UPSTREAM_HEADERS_TIMEOUT_MS);
+  try {
+    return await fetch(objectUrl(key), { ...init, cache: 'no-store', signal: controller.signal });
+  } catch {
+    return timedOut ? 'timeout' : 'unreachable';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function serveAsset(request: NextRequest): Promise<Response> {
   const key = resolvePublicAssetKey(request.nextUrl.pathname);
   if (!key) return notFound();
 
-  const objectUrl = `${storageBaseUrl()}/${key.split('/').map((segment) => encodeURIComponent(segment)).join('/')}`;
   const headers: Record<string, string> = {};
   for (const name of FORWARDED_REQUEST_HEADERS) {
     const value = request.headers.get(name);
     if (value) headers[name] = value;
   }
+  const init: RequestInit = { method: request.method === 'HEAD' ? 'HEAD' : 'GET', headers };
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(objectUrl, { method: request.method === 'HEAD' ? 'HEAD' : 'GET', headers, cache: 'no-store' });
-  } catch {
-    return new NextResponse('Bad Gateway', { status: 502, headers: { 'Cache-Control': 'no-store' } });
+  let upstream = await fetchObject(key, init);
+  const alternateKey = alternateNormalization(key);
+  if (typeof upstream !== 'string' && upstream.status === 404 && alternateKey) {
+    discardBody(upstream);
+    upstream = await fetchObject(alternateKey, init);
   }
+  if (upstream === 'timeout') return gatewayError(504);
+  if (upstream === 'unreachable') return gatewayError(502);
   if (!PASSTHROUGH_STATUSES.has(upstream.status)) {
-    await upstream.body?.cancel();
-    return upstream.status === 403 || upstream.status === 404 || upstream.status === 416
-      ? notFound()
-      : new NextResponse('Bad Gateway', { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    discardBody(upstream);
+    return upstream.status === 403 || upstream.status === 404 || upstream.status === 416 ? notFound() : gatewayError(502);
   }
 
   const responseHeaders = new Headers({ 'Content-Security-Policy': 'sandbox', 'X-Content-Type-Options': 'nosniff' });
