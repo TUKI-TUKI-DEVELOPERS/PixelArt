@@ -356,7 +356,7 @@ const LIBROS_INFO: Record<string, LibroInfo> = {
     tagline: "PARA EL COMPAÑERO QUE CAMINA TU VIDA",
     paraQuien: { texto: "De adultos a su mascota", icono: "PawPrint" },
     descripcionCorta:
-      "Celebra las rutas, pausas y aventuras cotidianas que compartís con tu mascota:",
+      "Celebra las rutas, pausas y aventuras cotidianas que compartes con tu mascota:",
     bullets: [
       "Una versión adulta donde la mascota es protagonista emocional de viajes, paseos, calma y memoria cotidiana.",
       "Cada plantilla alterna 1, 2 o 3 personas adultas con la mascota, sin perder la huella/patita bajo el poema.",
@@ -1069,7 +1069,7 @@ export default function LibroDetalleClient({
             Así deben verse tus fotos
           </h2>
           <p style={{ textAlign: "center", fontSize: "14px", color: "#666", margin: "0 auto 28px", maxWidth: "440px", lineHeight: 1.5 }}>
-            Ejemplos ilustrativos (no son personas reales) — subí una foto así de cada uno para el mejor resultado.
+            Ejemplos ilustrativos (no son personas reales) — sube una foto así de cada uno para el mejor resultado.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "20px", flexWrap: "wrap" }}>
             {FOTOS_RECOMENDADAS[fotosSlug].map((rol, i) => (

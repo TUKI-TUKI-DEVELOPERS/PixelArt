@@ -745,7 +745,7 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
         if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error((err as { message?: string }).message ?? "Error"); }
         const result = await res.json().catch(() => null);
         token = (result?.order?.paymentLink?.token as string | undefined) ?? null;
-        if (!token) throw new Error("No se pudo generar el pago. Intentá de nuevo.");
+        if (!token) throw new Error("No se pudo generar el pago. Intenta de nuevo.");
         setPaymentToken(token);
         clearDraft(draftKey); // #13
       }
@@ -1125,7 +1125,7 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
             {/* Header */}
             <div style={{ marginBottom: "28px" }}>
               <h2 style={{ margin: "0 0 6px", fontSize: isMobile ? "22px" : "26px", fontWeight: 900, color: "#111" }}>Revisa tu pedido</h2>
-              <p style={{ margin: 0, fontSize: "14px", color: "#888" }}>{customEditor ? "Verificá que todo esté bien antes de finalizar tu photobook." : "Verificá que todo esté bien antes de pasar a pagar."}</p>
+              <p style={{ margin: 0, fontSize: "14px", color: "#888" }}>{customEditor ? "Verifica que todo esté bien antes de finalizar tu photobook." : "Verifica que todo esté bien antes de pasar a pagar."}</p>
             </div>
 
             {/* Resumen del photobook */}
@@ -1264,8 +1264,8 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
           ) : (
           <div style={{ maxWidth: "600px", margin: "0 auto" }}>
             <div style={{ marginBottom: "28px" }}>
-              <h2 style={{ margin: "0 0 6px", fontSize: isMobile ? "22px" : "26px", fontWeight: 900, color: "#111" }}>Pagá tu photobook</h2>
-              <p style={{ margin: 0, fontSize: "14px", color: "#888" }}>Escaneá el QR, hacé el pago, y subí la captura para terminar tu pedido.</p>
+              <h2 style={{ margin: "0 0 6px", fontSize: isMobile ? "22px" : "26px", fontWeight: 900, color: "#111" }}>Paga tu photobook</h2>
+              <p style={{ margin: 0, fontSize: "14px", color: "#888" }}>Escanea el QR, haz el pago y sube la captura para terminar tu pedido.</p>
             </div>
 
             {/* Código de promoción — una vez creada la orden, el código queda fijo */}
@@ -1288,8 +1288,8 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
 
             {/* QR Yape */}
             <div style={{ background: "#fff", borderRadius: "16px", border: "1px solid #e5e7eb", padding: "24px", textAlign: "center", marginBottom: "24px" }}>
-              <h3 style={{ margin: "0 0 4px 0", fontSize: "16px", fontWeight: 700, color: "#111" }}>Escaneá con Yape</h3>
-              <p style={{ margin: "0 0 16px 0", fontSize: "13px", color: "#9ca3af" }}>Abre Yape, tocá el ícono de QR y escaneá</p>
+              <h3 style={{ margin: "0 0 4px 0", fontSize: "16px", fontWeight: 700, color: "#111" }}>Escanea con Yape</h3>
+              <p style={{ margin: "0 0 16px 0", fontSize: "13px", color: "#9ca3af" }}>Abre Yape, toca el ícono de QR y escanea</p>
               <img
                 src={getAssetUrl("QRPago/QR_Pago_Pixelart.png")}
                 alt="QR de pago Yape PixelArt"
@@ -1299,8 +1299,8 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
 
             {/* Subir comprobante */}
             <div style={{ background: "#fff", borderRadius: "16px", border: "1px solid #e5e7eb", padding: "24px" }}>
-              <h3 style={{ margin: "0 0 8px 0", fontSize: "16px", fontWeight: 700, color: "#111" }}>Subí tu comprobante</h3>
-              <p style={{ margin: "0 0 20px 0", fontSize: "14px", color: "#6b7280" }}>Después de pagar, subí la captura de pantalla del pago realizado.</p>
+              <h3 style={{ margin: "0 0 8px 0", fontSize: "16px", fontWeight: 700, color: "#111" }}>Sube tu comprobante</h3>
+              <p style={{ margin: "0 0 20px 0", fontSize: "14px", color: "#6b7280" }}>Después de pagar, sube la captura de pantalla del pago realizado.</p>
 
               <input
                 type="file" accept="image/*" ref={fileRef} style={{ display: "none" }}
@@ -1449,7 +1449,7 @@ export default function PhotobookEditorClient({ temaSlug, temaNombre, themeId, p
               ¿Eliminar esta página?
             </div>
             <div style={{ fontSize: 14, color: "#6b7280", textAlign: "center", marginBottom: 24, lineHeight: 1.6 }}>
-              Esta página tiene fotos asignadas. Si la eliminás, las fotos vuelven a estar disponibles en el panel.
+              Esta página tiene fotos asignadas. Si la eliminas, las fotos vuelven a estar disponibles en el panel.
             </div>
             <div style={{ display: "flex", gap: 10 }}>
               <button

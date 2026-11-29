@@ -1607,3 +1607,68 @@ describe('PhotobookService promotion codes', () => {
     })).resolves.toEqual({ code: 'Foto10', percent: 10, discountCents: 1240, totalCents: 13660 });
   });
 });
+
+describe('PhotobookService.redeemCustomEditorCode when the code cannot open the editor', () => {
+  type Diagnosis = { is_admin_revision: boolean; revoked: boolean; expired: boolean; request_status: string };
+  const customerCode: Diagnosis = { is_admin_revision: false, revoked: false, expired: false, request_status: 'EDITOR_IN_PROGRESS' };
+
+  async function redeemFailure(diagnosis: Diagnosis | null) {
+    const h = createHarness();
+    h.manager.query
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(diagnosis ? [diagnosis] : []);
+    const error = await h.service.redeemCustomEditorCode({ code: 'ABCD-EFGH-JKLM' }).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(BadRequestException);
+    return { h, message: (error as BadRequestException).message };
+  }
+
+  it('says an unknown code is not valid and asks to check it was typed in full', async () => {
+    const { message } = await redeemFailure(null);
+    expect(message).toBe('El código no es válido. Revisa que lo hayas escrito completo.');
+  });
+
+  it('says a revoked or replaced code is no longer active and points to the newest one', async () => {
+    const { message } = await redeemFailure({ ...customerCode, revoked: true });
+    expect(message).toBe('Este código ya no está activo. Usa el código más reciente que te enviamos.');
+  });
+
+  it('says an expired code expired and offers a new one', async () => {
+    const { message } = await redeemFailure({ ...customerCode, expired: true });
+    expect(message).toBe('Este código ya venció. Escríbenos para enviarte uno nuevo.');
+  });
+
+  it.each(['AWAITING_PAYMENT', 'READY_FOR_PRODUCTION', 'CLOSED'])('says the photobook is already finalized when its request is %s', async (status) => {
+    const { message } = await redeemFailure({ ...customerCode, request_status: status });
+    expect(message).toBe('Este photobook ya fue finalizado y está en proceso. Si necesitas un cambio, escríbenos.');
+  });
+
+  it('reports a finalized photobook before its revoked, expired code', async () => {
+    const { message } = await redeemFailure({ ...customerCode, request_status: 'READY_FOR_PRODUCTION', revoked: true, expired: true });
+    expect(message).toBe('Este photobook ya fue finalizado y está en proceso. Si necesitas un cambio, escríbenos.');
+  });
+
+  it('reports a replaced code before its expiry', async () => {
+    const { message } = await redeemFailure({ ...customerCode, revoked: true, expired: true });
+    expect(message).toBe('Este código ya no está activo. Usa el código más reciente que te enviamos.');
+  });
+
+  it.each([
+    ['revoked', { revoked: true }],
+    ['expired', { expired: true }],
+    ['outside the revision statuses', { request_status: 'CLOSED' }],
+  ])('keeps the previous message for an internal revision code that is %s', async (_label, change) => {
+    const { message } = await redeemFailure({ ...customerCode, is_admin_revision: true, request_status: 'READY_FOR_PRODUCTION', ...change });
+    expect(message).toBe('El código no es válido o ya venció');
+  });
+
+  it('diagnoses with one read-only lookup by the same code hash and writes nothing', async () => {
+    const { h } = await redeemFailure({ ...customerCode, revoked: true });
+
+    expect(h.manager.query).toHaveBeenCalledTimes(2);
+    const [[lookupSql, lookupParams], [diagnosisSql, diagnosisParams]] = h.manager.query.mock.calls;
+    expect(String(lookupSql)).toContain('FOR UPDATE');
+    expect(String(diagnosisSql)).toMatch(/^\s*SELECT[\s\S]*WHERE c\.code_hash = \$1/);
+    expect(String(diagnosisSql)).not.toMatch(/FOR UPDATE|UPDATE |INSERT /);
+    expect(diagnosisParams).toEqual(lookupParams);
+  });
+});

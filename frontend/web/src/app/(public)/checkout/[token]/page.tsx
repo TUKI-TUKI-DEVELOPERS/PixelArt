@@ -247,7 +247,7 @@ export default function CheckoutPage() {
         )}
       </section>
 
-      {/* ── Sección 2: Elegí las plantillas restantes ── */}
+      {/* ── Sección 2: Elige las plantillas restantes ── */}
       <section style={{ marginBottom: "40px" }}>
         <h2 style={{ fontSize: "20px", fontWeight: 700, color: "#111", marginBottom: "4px" }}>
           Completa tu libro

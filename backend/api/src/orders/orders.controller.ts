@@ -480,7 +480,7 @@ export class OrdersAdminController {
     target.assetIds = target.assetIds ?? [];
     if (oldAssetId) {
       const index = target.assetIds.indexOf(oldAssetId);
-      if (index === -1) throw new BadRequestException('Esa foto ya no pertenece a este rol — refrescá la página e intentá de nuevo');
+      if (index === -1) throw new BadRequestException('Esa foto ya no pertenece a este rol — refresca la página e intenta de nuevo');
       target.assetIds[index] = newAssetId;
     } else if (!target.assetIds.includes(newAssetId)) {
       target.assetIds.push(newAssetId);

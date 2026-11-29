@@ -1211,6 +1211,7 @@ export class PhotobookService {
     if (normalizedCode.length !== 12) throw new BadRequestException('Ingresa el código completo de 12 caracteres');
 
     const sessionToken = randomUUID();
+    const codeHash = this.hashCustomEditorSecret(normalizedCode);
     const result = await this.dataSource.transaction(async (manager) => {
       const rows: { id: string; request_id: string; is_admin_revision?: boolean }[] = await manager.query(
         `SELECT c.id, c.request_id, c.is_admin_revision
@@ -1224,10 +1225,10 @@ export class PhotobookService {
              OR (c.is_admin_revision AND r.status IN (${editorStatusesSql(true)}))
            )
          FOR UPDATE`,
-        [this.hashCustomEditorSecret(normalizedCode)],
+        [codeHash],
       );
       const accessCode = rows[0];
-      if (!accessCode) throw new BadRequestException('El código no es válido o ya venció');
+      if (!accessCode) throw new BadRequestException(await this.describeUnusableEditorCode(manager, codeHash));
       const adminRevision = accessCode.is_admin_revision === true;
       const expiresAt = new Date(Date.now() + (adminRevision ? ADMIN_REVISION_TTL_MS : CUSTOMER_EDITOR_SESSION_TTL_MS));
 
@@ -1247,6 +1248,31 @@ export class PhotobookService {
     });
 
     return { sessionToken, expiresAt: result.expiresAt, requestId: result.requestId };
+  }
+
+  /** Why a code the redeem lookup rejected cannot open the editor, as the message for the person who typed it. */
+  private async describeUnusableEditorCode(manager: Pick<EntityManager, 'query'>, codeHash: string): Promise<string> {
+    const rows: { is_admin_revision: boolean; revoked: boolean; expired: boolean; request_status: string }[] = await manager.query(
+      `SELECT c.is_admin_revision, c.revoked_at IS NOT NULL AS revoked, c.expires_at <= now() AS expired, r.status AS request_status
+       FROM custom_photobook_editor_access_codes c
+       JOIN custom_photobook_requests r ON r.id = c.request_id
+       WHERE c.code_hash = $1`,
+      [codeHash],
+    );
+    const code = rows[0];
+    if (!code) return 'El código no es válido. Revisa que lo hayas escrito completo.';
+    // Internal revision codes keep their previous message.
+    if (code.is_admin_revision) return 'El código no es válido o ya venció';
+    // Most specific first. Finalizing (or opening an admin revision) leaves the
+    // customer's code revoked and, later, expired too: saying so would send them
+    // after a new code that cannot help. A replaced code may also have expired;
+    // the newer one is what they need.
+    if (!CUSTOMER_EDITOR_STATUSES.includes(code.request_status)) {
+      return 'Este photobook ya fue finalizado y está en proceso. Si necesitas un cambio, escríbenos.';
+    }
+    if (code.revoked) return 'Este código ya no está activo. Usa el código más reciente que te enviamos.';
+    if (code.expired) return 'Este código ya venció. Escríbenos para enviarte uno nuevo.';
+    return 'El código no es válido o ya venció';
   }
 
   async getCustomEditorSession(sessionToken: string) {

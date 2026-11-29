@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { AssetRepositoryPort } from '../../domain/ports/asset-repository.port';
 import { FileStoragePort } from '../../domain/ports/file-storage.port';
 import { Asset } from '../../domain/asset';
+import { DuplicateContentHashError } from '../../domain/errors/duplicate-content-hash.error';
 
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const ALLOWED_FOLDERS = [
@@ -84,46 +85,7 @@ export class UploadAssetUseCase {
     // que la fila implica que el archivo sigue en MinIO (puede haberse perdido
     // por un reset manual del volumen mientras Postgres seguía intacto).
     const existing = await this.assetRepo.findByContentHash(contentHash);
-    if (existing) {
-      const objectExists = await this.fileStorage.exists(existing.storageKey);
-      if (objectExists) {
-        const thumbKey = this.buildThumbKey(existing.storageKey);
-        return {
-          asset: existing,
-          url: this.fileStorage.getPublicUrl(existing.storageKey),
-          thumbnailUrl: this.fileStorage.getPublicUrl(thumbKey),
-          wasExisting: true,
-        };
-      }
-      // Fila huérfana: el archivo no está en MinIO. Re-subir al mismo key
-      // determinístico (mismo hash) — se autorepara para toda referencia
-      // existente a este asset, no solo para este request.
-      this.logger.warn(
-        `Asset ${existing.id} referencia un objeto inexistente en MinIO (${existing.storageKey}) — re-subiendo`,
-      );
-      const healMime = existing.mimeType ?? actualMime;
-      await this.fileStorage.upload(existing.storageKey, processedBuffer, healMime);
-      const thumbKey = this.buildThumbKey(existing.storageKey);
-      let thumbnailUrl: string | null = null;
-      if (['image/jpeg', 'image/png', 'image/webp'].includes(healMime)) {
-        try {
-          const thumbBuffer = await sharp(processedBuffer)
-            .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
-            .webp({ quality: 80 })
-            .toBuffer();
-          await this.fileStorage.upload(thumbKey, thumbBuffer, 'image/webp');
-          thumbnailUrl = this.fileStorage.getPublicUrl(thumbKey);
-        } catch (err) {
-          this.logger.warn(`Thumbnail regeneration failed: ${err}`);
-        }
-      }
-      return {
-        asset: existing,
-        url: this.fileStorage.getPublicUrl(existing.storageKey),
-        thumbnailUrl,
-        wasExisting: true,
-      };
-    }
+    if (existing) return this.reuseExisting(existing, processedBuffer, actualMime);
 
     // 3. Generar storage key
     const ext = this.extractExtension(input.originalFilename, actualMime);
@@ -149,21 +111,77 @@ export class UploadAssetUseCase {
     }
 
     // 6. Guardar en BD
-    const asset = await this.assetRepo.save({
-      storageKey,
-      originalFilename: input.originalFilename,
-      mimeType: actualMime,
-      sizeBytes: processedBuffer.length,
-      width: imgWidth,
-      height: imgHeight,
-      contentHash,
-    });
+    let asset: Asset;
+    try {
+      asset = await this.assetRepo.save({
+        storageKey,
+        originalFilename: input.originalFilename,
+        mimeType: actualMime,
+        sizeBytes: processedBuffer.length,
+        width: imgWidth,
+        height: imgHeight,
+        contentHash,
+      });
+    } catch (error) {
+      if (!(error instanceof DuplicateContentHashError)) throw error;
+      // A concurrent upload of the same bytes passed the dedup check too and
+      // inserted first: answer with its asset, as if step 2 had found it.
+      const saved = await this.assetRepo.findByContentHash(contentHash);
+      if (!saved) throw error;
+      return this.reuseExisting(saved, processedBuffer, actualMime);
+    }
 
     return {
       asset,
       url: this.fileStorage.getPublicUrl(storageKey),
       thumbnailUrl,
       wasExisting: false,
+    };
+  }
+
+  /**
+   * Answers with an asset that already holds these bytes. Never trusts that the
+   * row implies the object is still in MinIO: a manual volume reset can lose it
+   * while Postgres stays intact.
+   */
+  private async reuseExisting(existing: Asset, processedBuffer: Buffer, actualMime: string): Promise<UploadAssetOutput> {
+    const objectExists = await this.fileStorage.exists(existing.storageKey);
+    if (objectExists) {
+      const thumbKey = this.buildThumbKey(existing.storageKey);
+      return {
+        asset: existing,
+        url: this.fileStorage.getPublicUrl(existing.storageKey),
+        thumbnailUrl: this.fileStorage.getPublicUrl(thumbKey),
+        wasExisting: true,
+      };
+    }
+    // Fila huérfana: el archivo no está en MinIO. Re-subir al mismo key
+    // determinístico (mismo hash) — se autorepara para toda referencia
+    // existente a este asset, no solo para este request.
+    this.logger.warn(
+      `Asset ${existing.id} referencia un objeto inexistente en MinIO (${existing.storageKey}) — re-subiendo`,
+    );
+    const healMime = existing.mimeType ?? actualMime;
+    await this.fileStorage.upload(existing.storageKey, processedBuffer, healMime);
+    const thumbKey = this.buildThumbKey(existing.storageKey);
+    let thumbnailUrl: string | null = null;
+    if (['image/jpeg', 'image/png', 'image/webp'].includes(healMime)) {
+      try {
+        const thumbBuffer = await sharp(processedBuffer)
+          .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 80 })
+          .toBuffer();
+        await this.fileStorage.upload(thumbKey, thumbBuffer, 'image/webp');
+        thumbnailUrl = this.fileStorage.getPublicUrl(thumbKey);
+      } catch (err) {
+        this.logger.warn(`Thumbnail regeneration failed: ${err}`);
+      }
+    }
+    return {
+      asset: existing,
+      url: this.fileStorage.getPublicUrl(existing.storageKey),
+      thumbnailUrl,
+      wasExisting: true,
     };
   }
 

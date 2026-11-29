@@ -45,7 +45,7 @@ export const CATEGORIAS = [
 const PAREJA_BOOKS = [
   {
     label: "10 Razones por las que Te Amo",
-    subtitle: "Para celebrar lo que más amás de esa persona",
+    subtitle: "Para celebrar lo que más amas de esa persona",
     tag: "PAREJA",
     href: "/libros-personalizados/libros-de-amor/10-razones-por-las-que-te-amo",
     coverKey: "IA_Books/IaBooks_Miniaturas/IaBooks_Libros_Amor_10RazonesPorLasQueTeAmo_Miniatura.png",

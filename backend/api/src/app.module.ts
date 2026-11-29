@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { DEFAULT_THROTTLE } from './common/decorators/throttle.decorators';
 import { AppController } from './app.controller';
 import { UsersModule } from './users/users.module';
@@ -19,6 +19,7 @@ import { SiteConfigModule } from './site-config/site-config.module';
 import { CheckoutModule } from './checkout/checkout.module';
 import { PromotionsModule } from './promotions/promotion.module';
 import { secretFromEnv } from './common/config/secret-env';
+import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
 @Module({
   imports: [
@@ -60,6 +61,10 @@ import { secretFromEnv } from './common/config/secret-env';
     }),
   ],
   controllers: [AppController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Also catches the Express body parsers' errors (Nest routes them through global filters).
+    { provide: APP_FILTER, useClass: HttpExceptionFilter },
+  ],
 })
 export class AppModule {}
