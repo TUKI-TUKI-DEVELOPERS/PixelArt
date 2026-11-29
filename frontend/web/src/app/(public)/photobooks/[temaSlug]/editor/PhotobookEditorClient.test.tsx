@@ -257,15 +257,19 @@ describe('PhotobookEditorClient characterization', () => {
   it('requires a valid custom-cover amount before leaving the order form', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ state: {
+      // A draft that lands a moment later, like a real network round trip.
+      json: async () => { await new Promise((resolve) => setTimeout(resolve, 30)); return { state: {
         editorMode: 'CUSTOM_FULL_EDITOR', formatConfigured: true, step: 4, coverType: 'TAPA_DELGADA',
         pages: draftPages(30), wantsRush: false,
         form: { name: 'Ana', email: 'ana@example.com', phone: '999111222', deliveryAddress: 'Av. Principal 123', deliveryDistrict: 'Yanahuara', deliveryCity: 'Arequipa', deliveryRegion: 'Arequipa', deliveryDepartment: 'Arequipa' },
-      } }),
+      } }; },
     }));
 
     renderEditor({ customEditor: true });
-    fireEvent.click(await screen.findByRole('button', { name: 'Siguiente' }));
+    // "Siguiente" already exists on step 1, before the draft arrives; wait for
+    // the draft to land on the order form so the click is on step 4.
+    expect(await screen.findByText('Paso 4 de 6')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
 
     expect(await screen.findByText(/Ingresa un importe válido/)).toBeTruthy();
     expect(screen.getByText('Paso 4 de 6')).toBeTruthy();
