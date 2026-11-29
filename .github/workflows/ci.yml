@@ -44,12 +44,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shellcheck
-        run: docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -x scripts/deploy.sh scripts/db-migrate.sh scripts/db-migrate.test.sh scripts/backup/*.sh
+        run: docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -x scripts/deploy.sh scripts/db-migrate.sh scripts/db-migrate.test.sh scripts/check-assets.sh scripts/backup/*.sh
       # Applies every migration on top of a fresh schemaPixelart.sql (they must
       # be idempotent) and exercises the runner: order, rollback on failure,
       # backups, no-transaction files, edited-file warning.
       - name: Migration runner tests
         run: bash scripts/db-migrate.test.sh
+      # Pure logic of the post-deploy asset check (scripts/check-assets.sh).
+      - name: Asset check unit tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
   frontend:
     name: Frontend (typecheck + tests)

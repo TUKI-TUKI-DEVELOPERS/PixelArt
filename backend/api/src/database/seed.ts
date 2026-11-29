@@ -1636,7 +1636,6 @@ export async function runSeed(): Promise<void> {
         ('Cajamarca',      'Photobooks/Miniaturas/Photobook_Miniatura_Cajamarca.png',      'Photobooks/Portadas/Photobook_Cajamarca_Portada.png',      'Photobooks/Contraportadas/Photobook_Cajamarca_Contraportada.png'),
         ('Punta Cana',     'Photobooks/Miniaturas/Photobook_Miniatura_Punta_Cana.png',     'Photobooks/Portadas/Photobook_Punta_Cana_Portada.png',     'Photobooks/Contraportadas/Photobook_Punta_Cana_Contraportada.png'),
         ('Jamaica',        'Photobooks/Miniaturas/Photobook_Miniatura_Jamaica.png',        'Photobooks/Portadas/Photobook_Jamaica_Portada.png',        'Photobooks/Contraportadas/Photobook_Jamaica_Contraportada.png'),
-        ('Bodas',          'themes/bodas/preview.jpg',                                     'themes/bodas/template.psd',                                NULL),
         ('Miami',          'Photobooks/Miniaturas/Photobook_Miniatura_Miami.png',          'Photobooks/Portadas/Photobook_Miami_Portada.png',          'Photobooks/Contraportadas/Photobook_Miami_Contraportada.png')
       ON CONFLICT (name) DO UPDATE SET
         cover_preview_key  = EXCLUDED.cover_preview_key,
@@ -1647,7 +1646,7 @@ export async function runSeed(): Promise<void> {
 
     // 6b. Automatización tapa/lomo: panorámica única (cover_wrap_key) + texto del
     // lomo (spine_label) por tema. Match por NOMBRE (no ids). Regla del lomo:
-    // Perú=ciudad, fuera de Perú=país. Bodas queda sin wrap → fallback al flujo viejo.
+    // Perú=ciudad, fuera de Perú=país.
     await client.query(`
       UPDATE photobook_themes AS t SET cover_wrap_key = v.wrap, spine_label = v.label
       FROM (VALUES

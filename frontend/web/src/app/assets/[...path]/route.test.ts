@@ -30,6 +30,7 @@ const minioImage = (init: ResponseInit = {}) =>
 
 describe('GET /assets/[...path]', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -110,5 +111,85 @@ describe('GET /assets/[...path]', () => {
     expect(response.status).toBe(200);
     expect(fetchMock.mock.calls[0][1].method).toBe('HEAD');
     expect(response.headers.get('content-length')).toBe('9');
+  });
+
+  it('answers 404 without waiting for the upstream body to be cancelled', async () => {
+    // Under Next's patched fetch the body can be a tee'd branch whose cancel() never settles.
+    const body = new ReadableStream({ cancel: () => new Promise<void>(() => {}) });
+    mockStorage(new Response(body, { status: 404, headers: { 'content-type': 'application/xml' } }));
+
+    const outcome = await Promise.race([
+      GET(new NextRequest('http://localhost:3000/assets/themes/bodas/preview.jpg'), context),
+      new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 1000)),
+    ]);
+
+    expect(outcome).not.toBe('hung');
+    expect((outcome as Response).status).toBe(404);
+  });
+
+  it('answers 504 when storage sends no response headers within 15 s', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = GET(new NextRequest('http://localhost:3000/assets/Home/a.png'), context);
+    await vi.advanceTimersByTimeAsync(15_000);
+    const response = await pending;
+
+    expect(response.status).toBe(504);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('never aborts a body that is still streaming after the headers arrived', async () => {
+    vi.useFakeTimers();
+    const fetchMock = mockStorage(minioImage());
+
+    const response = await GET(new NextRequest('http://localhost:3000/assets/Home/a.png'), context);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+    expect(await response.text()).toBe('png-bytes');
+  });
+
+  it.each([
+    ['NFC to NFD', '/assets/IA_Books/Mam%C3%A1/1.png', 'http://minio:9000/pixelart-assets/IA_Books/Mama%CC%81/1.png'],
+    ['NFD to NFC', '/assets/IA_Books/Mama%CC%81/1.png', 'http://minio:9000/pixelart-assets/IA_Books/Mam%C3%A1/1.png'],
+  ])('retries a missing non-ASCII key once from %s', async (_direction, path, retriedUrl) => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('<Error/>', { status: 404 }))
+      .mockResolvedValueOnce(minioImage());
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await GET(new NextRequest(`http://localhost:3000${path}`), context);
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('png-bytes');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toBe(retriedUrl);
+  });
+
+  it('answers 404 after one retry when neither normalization exists', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response('<Error/>', { status: 404 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await GET(new NextRequest('http://localhost:3000/assets/IA_Books/Mam%C3%A1/1.png'), context);
+
+    expect(response.status).toBe(404);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a missing ASCII key', async () => {
+    const fetchMock = mockStorage(new Response('<Error/>', { status: 404 }));
+
+    const response = await GET(new NextRequest('http://localhost:3000/assets/Home/missing.png'), context);
+
+    expect(response.status).toBe(404);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
