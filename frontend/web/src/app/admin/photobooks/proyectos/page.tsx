@@ -14,15 +14,17 @@ const STATUS_MAP: Record<string, { bg: string; text: string; label: string }> = 
   DRAFT: { bg: "#f3f4f6", text: "#6b7280", label: "Borrador" },
   CONFIRMED: { bg: "#dbeafe", text: "#1e40af", label: "Confirmado" },
   CONVERTED_TO_ORDER: { bg: "#d1fae5", text: "#065f46", label: "Orden Creada" },
+  CANCELLED: { bg: "#fee2e2", text: "#991b1b", label: "Cancelado" },
 };
 
-type FilterKey = "CONVERTED_TO_ORDER" | "CONFIRMED" | "DRAFT";
+type FilterKey = "CONVERTED_TO_ORDER" | "CONFIRMED" | "DRAFT" | "CANCELLED";
 
 // Most projects are empty drafts, so the list opens on the ones that became orders.
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "CONVERTED_TO_ORDER", label: "Con orden" },
   { key: "CONFIRMED", label: "Confirmados" },
   { key: "DRAFT", label: "Borradores" },
+  { key: "CANCELLED", label: "Cancelados" },
 ];
 
 const PAGE_SIZE = 20;

@@ -37,6 +37,11 @@ describe("FilterChips", () => {
     expect(screen.getByText("4").hasAttribute("data-urgent")).toBe(false);
   });
 
+  it("does not flag an urgent filter while its count is zero", () => {
+    render(<FilterChips label="Filtrar" items={[{ key: "action", label: "Acción requerida", count: 0, urgent: true }]} value="all" onChange={() => {}} />);
+    expect(screen.getByText("0").hasAttribute("data-urgent")).toBe(false);
+  });
+
   it("omits the count badge when a filter has no count", () => {
     render(<FilterChips label="Filtrar" items={[{ key: "x", label: "Sin conteo" }]} value="x" onChange={() => {}} />);
     expect(screen.getByRole("button", { name: "Sin conteo" }).textContent).toBe("Sin conteo");

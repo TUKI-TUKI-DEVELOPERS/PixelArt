@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 vi.mock("next/link", () => ({ default: (props: React.ComponentProps<"a">) => <a {...props} /> }));
 import ProyectosPage from "./page";
 
-type Status = "CONVERTED_TO_ORDER" | "CONFIRMED" | "DRAFT";
+type Status = "CONVERTED_TO_ORDER" | "CONFIRMED" | "DRAFT" | "CANCELLED";
 
 let nextId = 1;
 function projects(status: Status, count: number) {
@@ -46,6 +46,17 @@ describe("photobook projects list", () => {
     expect(within(cardList()).getAllByRole("listitem")).toHaveLength(3);
     expect(within(cardList()).queryByText("Borrador")).toBeNull();
     expect(screen.getByText("Mostrando 3 de 3")).toBeTruthy();
+  });
+
+  it("keeps cancelled projects reachable under their own filter", async () => {
+    stubProjects([...projects("CONVERTED_TO_ORDER", 1), ...projects("CANCELLED", 2)]);
+    render(<ProyectosPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Cancelados\s*2/ }));
+
+    const cards = within(cardList()).getAllByRole("listitem");
+    expect(cards).toHaveLength(2);
+    cards.forEach((card) => expect(within(card).getByText("Cancelado")).toBeTruthy());
   });
 
   it("switches to drafts when the Borradores filter is chosen", async () => {

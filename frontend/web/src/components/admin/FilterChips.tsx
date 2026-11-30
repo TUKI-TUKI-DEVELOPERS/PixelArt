@@ -32,7 +32,7 @@ export default function FilterChips<K extends string>({ label, items, value, onC
           >
             {item.label}
             {item.count !== undefined && (
-              <span className={styles.count} data-urgent={(!active && item.urgent) || undefined}>
+              <span className={styles.count} data-urgent={(!active && item.urgent && (item.count ?? 0) > 0) || undefined}>
                 {item.count}
               </span>
             )}
