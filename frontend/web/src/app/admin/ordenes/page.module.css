@@ -1,0 +1,127 @@
+/* ── Table / Kanban toggle ─────────────────────────────────────────── */
+
+.viewToggle {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.viewButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: none;
+  background: #fff;
+  color: #6b7280;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.viewButton[aria-pressed="true"] {
+  background: #111;
+  color: #fff;
+}
+
+/* ── Table ─────────────────────────────────────────────────────────── */
+
+.tableActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.foldedBadge {
+  display: inline-block;
+  margin-top: 4px;
+}
+
+/* ── Kanban ────────────────────────────────────────────────────────── */
+
+/* Columns scroll sideways inside this container, never the page. */
+.kanbanScroller {
+  overflow-x: auto;
+  padding-bottom: 16px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+
+.kanbanTrack {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: max-content;
+}
+
+.kanbanColumn {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  width: 232px;
+  padding: 12px;
+  border-radius: 12px;
+  scroll-snap-align: start;
+}
+
+.kanbanCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.kanbanActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px solid #f3f4f6;
+}
+
+@media (max-width: 1023px) {
+  .kanbanActions > :where(a, button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 34px;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Icons only; the labels stay as accessible names. */
+  .viewLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .viewButton {
+    padding: 9px 12px;
+  }
+
+  .kanbanScroller {
+    margin: 0 -16px;
+    padding: 0 16px 16px;
+    scroll-padding-inline: 16px;
+  }
+
+  .kanbanColumn {
+    width: min(280px, calc(100vw - 64px));
+  }
+}

@@ -3,6 +3,11 @@
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { ConfirmModal } from "@/components/ui/Modal";
+import AdminPage from "@/components/admin/AdminPage";
+import PageHeader from "@/components/admin/PageHeader";
+import FilterChips from "@/components/admin/FilterChips";
+import DataTable, { ShowBelow, type DataTableColumn } from "@/components/admin/DataTable";
+import styles from "./page.module.css";
 
 const API = "";
 
@@ -40,6 +45,14 @@ function timeAgo(iso: string): { text: string; color: string } {
   if (days <= 3)  return { text: `${days} días`, color: "#f59e0b" };
   return             { text: `${days} días`, color: "#ef4444" };
 }
+
+function StatusBadge({ req }: { req: DemoRequest }) {
+  const st = STATUS_MAP[req.status] ?? { bg: "#f3f4f6", text: "#374151", label: req.status };
+  return <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: "6px", background: st.bg, color: st.text, fontSize: "11px", fontWeight: 600 }}>{st.label}</span>;
+}
+
+// Card buttons are bordered touch targets; table links stay plain text.
+const CARD_BUTTON: React.CSSProperties = { padding: "0 12px", borderRadius: "8px", border: "1px solid #e5e7eb", background: "#fff", fontSize: "13px", fontWeight: 700, textDecoration: "none", fontFamily: "inherit" };
 
 export default function SolicitudesPage() {
   const [requests,    setRequests]    = useState<DemoRequest[]>([]);
@@ -102,141 +115,131 @@ export default function SolicitudesPage() {
     cancelled: requests.filter((r) => r.status === "CANCELLED").length,
   };
 
-  const TH_STYLE: React.CSSProperties = { textAlign: "left", padding: "12px 16px", fontSize: "11px", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.5px", borderBottom: "1px solid #e5e7eb" };
+  const bookNameOf = (req: DemoRequest) => modelNames[req.personalizedModelId] ?? `Modelo #${req.personalizedModelId}`;
+
+  function renderActions(req: DemoRequest, variant: "table" | "card") {
+    const card = variant === "card";
+    return (
+      <>
+        <Link
+          href={`/admin/libros-personalizados/solicitudes/${req.id}`}
+          style={card ? { ...CARD_BUTTON, color: "#2563eb" } : { fontSize: "13px", fontWeight: 600, color: "#3b82f6", textDecoration: "none" }}>
+          Ver detalle
+        </Link>
+        <button
+          type="button"
+          disabled={deletingId === req.id}
+          onClick={() => setConfirmingRequest(req)}
+          title="Borrar esta solicitud (BD) — no toca archivos en storage"
+          style={card
+            ? { ...CARD_BUTTON, borderColor: "#fecaca", color: "#dc2626", cursor: deletingId === req.id ? "wait" : "pointer" }
+            : { border: "none", background: "none", padding: 0, fontSize: "12px", fontWeight: 600, color: "#ef4444", cursor: deletingId === req.id ? "wait" : "pointer", fontFamily: "inherit" }}>
+          {deletingId === req.id ? "Borrando…" : "Borrar"}
+        </button>
+      </>
+    );
+  }
+
+  const columns: DataTableColumn<DemoRequest>[] = [
+    { key: "id", header: "#", cell: (req) => req.id, style: { fontSize: "13px", fontWeight: 600, color: "#111" }, skeletonWidth: 40 },
+    {
+      key: "customer",
+      header: "Cliente",
+      cell: (req) => (
+        <>
+          <div style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>{req.customerFullName}</div>
+          <div style={{ fontSize: "12px", color: "#9ca3af" }}>{req.customerEmail}</div>
+          {/* Tablet: the book column folds in here. */}
+          <ShowBelow breakpoint="desktop"><div className={styles.foldedBook}>{bookNameOf(req)}</div></ShowBelow>
+        </>
+      ),
+      skeletonWidth: 120,
+    },
+    {
+      key: "book",
+      header: "Libro",
+      cell: (req) => <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bookNameOf(req)}</div>,
+      hideBelow: "desktop",
+      style: { fontSize: "13px", color: "#374151", maxWidth: "200px" },
+      skeletonWidth: 180,
+    },
+    {
+      key: "dedication",
+      header: "Dedicatoria",
+      cell: (req) => (req.wantsCustomDedication ? "Sí" : "No"),
+      hideBelow: "desktop",
+      style: (req) => ({ fontSize: "13px", color: req.wantsCustomDedication ? "#22c55e" : "#9ca3af", fontWeight: req.wantsCustomDedication ? 600 : 400 }),
+      skeletonWidth: 60,
+    },
+    { key: "status", header: "Estado", cell: (req) => <StatusBadge req={req} />, skeletonWidth: 80 },
+    {
+      key: "age",
+      header: "Espera",
+      cell: (req) => timeAgo(req.createdAt).text,
+      hideBelow: "desktop",
+      style: (req) => ({ fontSize: "12px", fontWeight: 600, color: timeAgo(req.createdAt).color }),
+      skeletonWidth: 55,
+    },
+    { key: "actions", header: "", cell: (req) => <div className={styles.tableActions}>{renderActions(req, "table")}</div>, skeletonWidth: 50 },
+  ];
 
   return (
-    <div style={{ padding: "32px" }}>
-      <div style={{ marginBottom: "24px" }}>
-        <h1 style={{ margin: "0 0 4px 0", fontSize: "28px", fontWeight: 800, color: "#111" }}>Solicitudes Demo</h1>
-        <p style={{ margin: 0, fontSize: "14px", color: "#6b7280" }}>Solicitudes de libros personalizados</p>
-      </div>
+    <AdminPage>
+      <PageHeader title="Solicitudes Demo" subtitle="Solicitudes de libros personalizados" />
 
       {/* Filtros */}
       {!loading && (
-        <div style={{ display: "flex", gap: "8px", marginBottom: "20px", flexWrap: "wrap" }}>
-          {FILTERS.map((f) => {
-            const isActive = filter === f.key;
-            const isUrgent = f.key === "pending" && counts.pending > 0;
-            return (
-              <button
-                key={f.key}
-                onClick={() => setFilter(f.key)}
-                style={{
-                  padding: "7px 16px",
-                  borderRadius: "8px",
-                  border: isActive ? "none" : "1px solid #e5e7eb",
-                  background: isActive ? "#111" : "#fff",
-                  color: isActive ? "#fff" : "#374151",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                }}
-              >
-                {f.label}
-                <span style={{
-                  background: isActive ? "rgba(255,255,255,0.2)" : isUrgent ? "#ef4444" : "#f3f4f6",
-                  color: isActive ? "#fff" : isUrgent ? "#fff" : "#6b7280",
-                  fontSize: "11px",
-                  fontWeight: 700,
-                  borderRadius: "999px",
-                  padding: "1px 6px",
-                  minWidth: "18px",
-                  textAlign: "center",
-                }}>
-                  {counts[f.key]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <FilterChips
+          label="Filtrar solicitudes"
+          items={FILTERS.map((f) => ({ key: f.key, label: f.label, count: counts[f.key], urgent: f.key === "pending" }))}
+          value={filter}
+          onChange={setFilter}
+        />
       )}
 
       {loading ? (
-        <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", overflow: "hidden" }}>
-          <style>{`@keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.35}}`}</style>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: "#f9fafb" }}>
-                {["#", "Cliente", "Libro", "Dedicatoria", "Estado", "Espera", ""].map((h) => (
-                  <th key={h} style={TH_STYLE}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: 6 }).map((_, i) => (
-                <tr key={i} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                  {[40, 120, 180, 60, 80, 55, 50].map((w, j) => (
-                    <td key={j} style={{ padding: "14px 16px" }}>
-                      <div style={{ height: 13, width: w, borderRadius: 4, background: "#f0f0f0", animation: "sk-pulse 1.4s ease-in-out infinite", animationDelay: `${i * 0.05}s` }} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Solicitudes demo"
+          columns={columns}
+          rows={[]}
+          rowKey={(req) => req.id}
+          card={() => ({})}
+          headCellStyle={{ letterSpacing: "0.5px" }}
+          loading
+        />
       ) : filtered.length === 0 ? (
         <div style={{ padding: "48px", textAlign: "center", color: "#999", background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb" }}>
           No hay solicitudes en esta categoría.
         </div>
       ) : (
-        <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: "#f9fafb" }}>
-                {["#", "Cliente", "Libro", "Dedicatoria", "Estado", "Espera", ""].map((h) => (
-                  <th key={h} style={TH_STYLE}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((req) => {
-                const st  = STATUS_MAP[req.status] ?? { bg: "#f3f4f6", text: "#374151", label: req.status };
-                const age = timeAgo(req.createdAt);
-                const bookName = modelNames[req.personalizedModelId] ?? `Modelo #${req.personalizedModelId}`;
-                return (
-                  <tr key={req.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                    <td style={{ padding: "14px 16px", fontSize: "13px", fontWeight: 600, color: "#111" }}>{req.id}</td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <div style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>{req.customerFullName}</div>
-                      <div style={{ fontSize: "12px", color: "#9ca3af" }}>{req.customerEmail}</div>
-                    </td>
-                    <td style={{ padding: "14px 16px", fontSize: "13px", color: "#374151", maxWidth: "200px" }}>
-                      <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bookName}</div>
-                    </td>
-                    <td style={{ padding: "14px 16px", fontSize: "13px", color: req.wantsCustomDedication ? "#22c55e" : "#9ca3af", fontWeight: req.wantsCustomDedication ? 600 : 400 }}>
-                      {req.wantsCustomDedication ? "Sí" : "No"}
-                    </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: "6px", background: st.bg, color: st.text, fontSize: "11px", fontWeight: 600 }}>{st.label}</span>
-                    </td>
-                    <td style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 600, color: age.color }}>{age.text}</td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-                        <Link href={`/admin/libros-personalizados/solicitudes/${req.id}`} style={{ fontSize: "13px", fontWeight: 600, color: "#3b82f6", textDecoration: "none" }}>Ver detalle</Link>
-                        <button
-                          disabled={deletingId === req.id}
-                          onClick={() => setConfirmingRequest(req)}
-                          title="Borrar esta solicitud (BD) — no toca archivos en storage"
-                          style={{ border: "none", background: "none", padding: 0, fontSize: "12px", fontWeight: 600, color: "#ef4444", cursor: deletingId === req.id ? "wait" : "pointer", fontFamily: "inherit" }}>
-                          {deletingId === req.id ? "Borrando…" : "Borrar"}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Solicitudes demo"
+          columns={columns}
+          rows={filtered}
+          rowKey={(req) => req.id}
+          headCellStyle={{ letterSpacing: "0.5px" }}
+          card={(req) => {
+            const age = timeAgo(req.createdAt);
+            return {
+              label: `#${req.id}`,
+              badge: <StatusBadge req={req} />,
+              title: req.customerFullName,
+              subtitle: req.customerEmail,
+              meta: (
+                <>
+                  <span className={styles.cardBook}>{bookNameOf(req)}</span>
+                  <span>Dedicatoria: <span style={{ fontWeight: 600, color: req.wantsCustomDedication ? "#16a34a" : "#9ca3af" }}>{req.wantsCustomDedication ? "Sí" : "No"}</span></span>
+                  <span>Espera: <span style={{ fontWeight: 600, color: age.color }}>{age.text}</span></span>
+                </>
+              ),
+              actions: renderActions(req, "card"),
+            };
+          }}
+        />
       )}
 
       {/* Leyenda de estados */}
-      <div style={{ marginTop: "20px", padding: "20px 24px", background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb" }}>
+      <div className={styles.legend}>
         <div style={{ fontSize: "11px", fontWeight: 700, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.6px", marginBottom: "14px" }}>
           Guía de estados
         </div>
@@ -275,6 +278,6 @@ export default function SolicitudesPage() {
         onConfirm={() => confirmingRequest && handleDeleteRequest(confirmingRequest.id)}
         onCancel={() => setConfirmingRequest(null)}
       />
-    </div>
+    </AdminPage>
   );
 }

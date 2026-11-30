@@ -1,5 +1,10 @@
 "use client";
 
+import AdminPage from "@/components/admin/AdminPage";
+import PageHeader from "@/components/admin/PageHeader";
+import DataTable, { type DataTableColumn } from "@/components/admin/DataTable";
+import styles from "./page.module.css";
+
 const CATEGORIES = [
   { id: 1, name: "Infantil", models: 2, templates: 5, active: true },
   { id: 2, name: "Romántico", models: 3, templates: 8, active: true },
@@ -17,66 +22,81 @@ const MODELS = [
   { id: 8, name: "Te Amo, Abuelo", category: "Familiar", templates: 2, active: true },
 ];
 
+type Model = (typeof MODELS)[number];
+
+const LINK_BUTTON: React.CSSProperties = { fontSize: "12px", background: "none", border: "none", cursor: "pointer", fontWeight: 600, fontFamily: "inherit" };
+// Card buttons are bordered touch targets.
+const CARD_BUTTON: React.CSSProperties = { padding: "0 12px", borderRadius: "8px", border: "1px solid #e5e7eb", background: "#fff", cursor: "pointer", fontSize: "13px", fontWeight: 700, fontFamily: "inherit" };
+
+function ActiveBadge() {
+  return <span style={{ padding: "4px 10px", borderRadius: "6px", background: "#d1fae5", color: "#065f46", fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap" }}>Activo</span>;
+}
+
+function modelActions(variant: "table" | "card") {
+  const base = variant === "card" ? CARD_BUTTON : LINK_BUTTON;
+  return (
+    <>
+      <button type="button" style={{ ...base, color: "#3b82f6" }}>Editar</button>
+      <button type="button" style={{ ...base, color: "#8b5cf6" }}>Plantillas</button>
+    </>
+  );
+}
+
+const MODEL_COLUMNS: DataTableColumn<Model>[] = [
+  { key: "name", header: "Modelo", cell: (m) => m.name, style: { fontSize: "14px", fontWeight: 600, color: "#111" } },
+  { key: "category", header: "Categoría", cell: (m) => m.category, style: { fontSize: "13px", color: "#374151" } },
+  { key: "templates", header: "Plantillas", cell: (m) => m.templates, style: { fontSize: "13px", color: "#374151" } },
+  { key: "status", header: "Estado", cell: () => <ActiveBadge /> },
+  { key: "actions", header: "Acciones", cell: () => <div className={styles.rowActions}>{modelActions("table")}</div> },
+];
+
 export default function AdminPersonalizadosPage() {
   return (
-    <div style={{ padding: "32px" }}>
-      <div style={{ marginBottom: "32px" }}>
-        <h1 style={{ margin: "0 0 4px 0", fontSize: "28px", fontWeight: 800, color: "#111" }}>Libros Personalizados</h1>
-        <p style={{ margin: 0, fontSize: "14px", color: "#6b7280" }}>Gestión de categorías, modelos y plantillas</p>
-      </div>
+    <AdminPage>
+      <PageHeader title="Libros Personalizados" subtitle="Gestión de categorías, modelos y plantillas" spacing={32} />
 
       {/* Categorías */}
-      <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", padding: "24px", marginBottom: "24px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+      <section className={styles.panel} style={{ marginBottom: "24px" }}>
+        <div className={styles.panelHeader}>
           <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>Categorías</h2>
-          <button style={{ padding: "8px 16px", borderRadius: "8px", border: "1px dashed #d1d5db", background: "#fff", color: "#6b7280", fontSize: "13px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>+ Agregar</button>
+          <button className={styles.addButton}>+ Agregar</button>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px" }}>
+        <div className={styles.categories}>
           {CATEGORIES.map((c) => (
-            <div key={c.id} style={{ padding: "16px", borderRadius: "10px", border: "1px solid #e5e7eb", background: "#fafafa" }}>
+            <div key={c.id} className={styles.category}>
               <div style={{ fontSize: "16px", fontWeight: 700, color: "#111", marginBottom: "8px" }}>{c.name}</div>
               <div style={{ fontSize: "13px", color: "#6b7280" }}>{c.models} modelos · {c.templates} plantillas</div>
               <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
-                <button style={{ fontSize: "12px", color: "#3b82f6", background: "none", border: "none", cursor: "pointer", fontWeight: 600, fontFamily: "inherit" }}>Editar</button>
-                <button style={{ fontSize: "12px", color: "#ef4444", background: "none", border: "none", cursor: "pointer", fontWeight: 600, fontFamily: "inherit" }}>Desactivar</button>
+                <button style={{ ...LINK_BUTTON, color: "#3b82f6" }}>Editar</button>
+                <button style={{ ...LINK_BUTTON, color: "#ef4444" }}>Desactivar</button>
               </div>
             </div>
           ))}
         </div>
-      </div>
+      </section>
 
       {/* Modelos */}
-      <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", padding: "24px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+      <section className={styles.panel}>
+        <div className={styles.panelHeader} data-stack="">
           <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>Modelos y Plantillas</h2>
-          <button style={{ padding: "8px 16px", borderRadius: "8px", border: "1px dashed #d1d5db", background: "#fff", color: "#6b7280", fontSize: "13px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>+ Agregar Modelo</button>
+          <button className={styles.addButton}>+ Agregar Modelo</button>
         </div>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              {["Modelo", "Categoría", "Plantillas", "Estado", "Acciones"].map((h) => (
-                <th key={h} style={{ textAlign: "left", padding: "10px 16px", fontSize: "11px", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", borderBottom: "1px solid #e5e7eb" }}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {MODELS.map((m) => (
-              <tr key={m.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                <td style={{ padding: "12px 16px", fontSize: "14px", fontWeight: 600, color: "#111" }}>{m.name}</td>
-                <td style={{ padding: "12px 16px", fontSize: "13px", color: "#374151" }}>{m.category}</td>
-                <td style={{ padding: "12px 16px", fontSize: "13px", color: "#374151" }}>{m.templates}</td>
-                <td style={{ padding: "12px 16px" }}>
-                  <span style={{ padding: "4px 10px", borderRadius: "6px", background: "#d1fae5", color: "#065f46", fontSize: "11px", fontWeight: 600 }}>Activo</span>
-                </td>
-                <td style={{ padding: "12px 16px", display: "flex", gap: "8px" }}>
-                  <button style={{ fontSize: "12px", color: "#3b82f6", background: "none", border: "none", cursor: "pointer", fontWeight: 600, fontFamily: "inherit" }}>Editar</button>
-                  <button style={{ fontSize: "12px", color: "#8b5cf6", background: "none", border: "none", cursor: "pointer", fontWeight: 600, fontFamily: "inherit" }}>Plantillas</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+        <DataTable
+          label="Modelos y plantillas"
+          columns={MODEL_COLUMNS}
+          rows={MODELS}
+          rowKey={(m) => m.id}
+          frame="none"
+          look={{ headBackground: "transparent", headPadding: "10px 16px", cellPadding: "12px 16px" }}
+          card={(m) => ({
+            title: m.name,
+            badge: <ActiveBadge />,
+            subtitle: m.category,
+            meta: <span>{m.templates} plantillas</span>,
+            actions: modelActions("card"),
+          })}
+        />
+      </section>
+    </AdminPage>
   );
 }

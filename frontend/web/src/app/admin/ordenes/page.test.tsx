@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('next/link', () => ({ default: ({ children, ...props }: any) => <a {...props}>{children}</a> }));
 import OrdenesPage from './page';
@@ -27,10 +27,11 @@ describe('orders list payment review', () => {
     }));
 
     render(<OrdenesPage />);
-    fireEvent.click(await screen.findByRole('button', { name: '✓ Aprobar' }));
+    const table = within(await screen.findByRole('table', { name: 'Órdenes' }));
+    fireEvent.click(table.getByRole('button', { name: '✓ Aprobar' }));
 
     await waitFor(() => expect(listFetches).toBe(2));
-    expect(screen.getByRole('button', { name: '…' }).hasAttribute('disabled')).toBe(true);
+    expect(table.getByRole('button', { name: '…' }).hasAttribute('disabled')).toBe(true);
 
     resolveReload(Response.json([{ ...reviewing, status: 'PAYMENT_VERIFIED' }]));
     await waitFor(() => expect(screen.queryByRole('button', { name: /Aprobar|…/ })).toBeNull());
@@ -47,7 +48,8 @@ describe('orders list payment review', () => {
     }));
 
     render(<OrdenesPage />);
-    fireEvent.click(await screen.findByRole('button', { name: '✓ Aprobar' }));
+    const table = within(await screen.findByRole('table', { name: 'Órdenes' }));
+    fireEvent.click(table.getByRole('button', { name: '✓ Aprobar' }));
 
     await waitFor(() => expect(alertMock).toHaveBeenCalledWith('El voucher ya fue revisado'));
   });
@@ -66,3 +68,47 @@ describe('orders list payment review', () => {
   });
 });
 
+
+describe('orders list on mobile', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  const verified = {
+    id: 10, channel: 'PHOTOBOOK', status: 'PAYMENT_VERIFIED', customerFullName: 'Neals Paye',
+    customerEmail: 'neals@example.com', totalAmountCents: 9000, createdAt: '2026-10-21T19:18:29.000Z',
+  };
+
+  it('shows the next-status action and a link to the order on each card', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([verified])));
+    render(<OrdenesPage />);
+
+    const cards = within(await screen.findByRole('list', { name: 'Órdenes' })).getAllByRole('listitem');
+    expect(cards).toHaveLength(1);
+    const card = within(cards[0]);
+    expect(card.getByText('#10')).toBeTruthy();
+    expect(card.getByText('Pago Verificado')).toBeTruthy();
+    expect(card.getByText('Neals Paye')).toBeTruthy();
+    expect(card.getByText('neals@example.com')).toBeTruthy();
+    expect(card.getByText('S/ 90.00')).toBeTruthy();
+    expect(card.getByRole('button', { name: '→ En Producción' })).toBeTruthy();
+    expect(card.getByRole('link', { name: 'Ver' }).getAttribute('href')).toBe('/admin/ordenes/10');
+  });
+
+  it('offers approve and reject on a card whose payment is under review', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([reviewing])));
+    render(<OrdenesPage />);
+
+    const card = within(within(await screen.findByRole('list', { name: 'Órdenes' })).getAllByRole('listitem')[0]);
+    expect(card.getByRole('button', { name: '✓ Aprobar' })).toBeTruthy();
+    expect(card.getByRole('button', { name: 'Rechazar pago' })).toBeTruthy();
+  });
+
+  it('names the view toggle buttons and marks the current view', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([verified])));
+    render(<OrdenesPage />);
+
+    const table = await screen.findByRole('button', { name: 'Tabla' });
+    expect(table.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Kanban' }));
+    expect(screen.getByRole('button', { name: 'Kanban' }).getAttribute('aria-pressed')).toBe('true');
+  });
+});

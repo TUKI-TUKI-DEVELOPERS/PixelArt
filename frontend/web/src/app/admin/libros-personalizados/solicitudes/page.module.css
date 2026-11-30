@@ -1,0 +1,35 @@
+.tableActions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.foldedBook {
+  max-width: 220px;
+  margin-top: 4px;
+  overflow: hidden;
+  color: #374151;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardBook {
+  flex-basis: 100%;
+  color: #374151;
+  font-weight: 600;
+}
+
+.legend {
+  margin-top: 20px;
+  padding: 20px 24px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+
+@media (max-width: 767px) {
+  .legend {
+    padding: 16px;
+  }
+}
