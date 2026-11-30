@@ -3,7 +3,9 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-
+import InfoGrid from "@/components/admin/InfoGrid";
+import ScrollRow from "@/components/admin/ScrollRow";
+import styles from "./page.module.css";
 
 /** Resuelve la URL pública de un asset desde su ID */
 async function resolveAssetUrl(assetId: number): Promise<string | null> {
@@ -333,12 +335,12 @@ export default function SolicitudDetallePage() {
   })();
 
   return (
-    <div style={{ padding: "32px", maxWidth: "1100px" }}>
+    <div className={styles.page}>
       <style dangerouslySetInnerHTML={{ __html: "@keyframes solicitud-gen-spin { to { transform: rotate(360deg); } }" }} />
 
       {/* ── Header ── */}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "16px", marginBottom: "20px", flexWrap: "wrap" }}>
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px", flexWrap: "wrap" }}>
             <span style={{ fontSize: "12px", color: "#9ca3af", fontWeight: 500 }}>Solicitud #{data.id}</span>
             <span style={{ display: "inline-block", padding: "2px 10px", borderRadius: "6px", background: st.bg, color: st.text, fontSize: "11px", fontWeight: 700 }}>{st.label}</span>
@@ -349,7 +351,7 @@ export default function SolicitudDetallePage() {
               </Link>
             )}
           </div>
-          <h1 style={{ margin: "0 0 4px 0", fontSize: "26px", fontWeight: 800, color: "#111" }}>{data.customerFullName}</h1>
+          <h1 style={{ margin: "0 0 4px 0", fontSize: "26px", fontWeight: 800, color: "#111", overflowWrap: "anywhere" }}>{data.customerFullName}</h1>
         </div>
         {/* Progreso propuestas */}
         <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "10px", padding: "12px 20px", textAlign: "center", flexShrink: 0 }}>
@@ -361,76 +363,51 @@ export default function SolicitudDetallePage() {
       </div>
 
       {/* ── Info del cliente ── */}
-      <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
+      <section aria-labelledby="demo-client-title" style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
         <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6" }}>
-          <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Datos del cliente</span>
+          <h2 id="demo-client-title" style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#111" }}>Datos del cliente</h2>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", padding: "0", borderBottom: "1px solid #f3f4f6" }}>
-          {[
-            { label: "Email",     value: data.customerEmail },
-            { label: "Teléfono",  value: data.customerPhone },
-            { label: "Dirección", value: [data.shippingAddressLine1, data.shippingCity, data.shippingRegion].filter(Boolean).join(", ") },
-          ].map((field, i, arr) => (
-            <div key={field.label} style={{ padding: "14px 20px", borderRight: i < arr.length - 1 ? "1px solid #f3f4f6" : "none" }}>
-              <div style={{ fontSize: "11px", fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "5px" }}>{field.label}</div>
-              <div style={{ fontSize: "13px", fontWeight: 600, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={field.value}>
-                {field.value}
-              </div>
-            </div>
-          ))}
+        <div className={styles.infoBody}>
+          <InfoGrid
+            items={[
+              { label: "Email",     value: data.customerEmail, full: "mobile" },
+              { label: "Teléfono",  value: data.customerPhone },
+              { label: "Dirección", value: [data.shippingAddressLine1, data.shippingCity, data.shippingRegion].filter(Boolean).join(", "), full: "mobile" },
+            ]}
+          />
         </div>
         {(data.wantsCustomDedication || data.messageOptional) && (
-          <div style={{ display: "grid", gridTemplateColumns: data.wantsCustomDedication && data.messageOptional ? "1fr 1fr" : "1fr", gap: "0" }}>
-            {data.wantsCustomDedication && (
-              <div style={{ padding: "14px 20px", borderRight: data.messageOptional ? "1px solid #f3f4f6" : "none" }}>
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "5px" }}>Dedicatoria</div>
-                <div style={{ fontSize: "13px", fontWeight: 600, color: "#059669", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                  {data.dedicationText ?? "Sí"}
-                </div>
-              </div>
-            )}
-            {data.messageOptional && (
-              <div style={{ padding: "14px 20px" }}>
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "5px" }}>Mensaje adicional</div>
-                <div style={{ fontSize: "13px", fontWeight: 600, color: "#111", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                  {data.messageOptional}
-                </div>
-              </div>
-            )}
+          <div className={styles.infoBody} style={{ borderTop: "1px solid #f3f4f6" }}>
+            <InfoGrid
+              minColumnWidth={260}
+              items={[
+                ...(data.wantsCustomDedication
+                  ? [{ label: "Dedicatoria", value: <span style={{ color: "#059669", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{data.dedicationText ?? "Sí"}</span>, full: "mobile" as const }]
+                  : []),
+                ...(data.messageOptional
+                  ? [{ label: "Mensaje adicional", value: <span style={{ lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{data.messageOptional}</span>, full: "mobile" as const }]
+                  : []),
+              ]}
+            />
           </div>
         )}
-      </div>
+      </section>
 
       {/* ── Detalles del pedido ── */}
-      <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
+      <section aria-labelledby="demo-order-title" style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
         <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6" }}>
-          <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Detalles del pedido</span>
+          <h2 id="demo-order-title" style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#111" }}>Detalles del pedido</h2>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
-          {[
-            {
-              label: "Tipo de tapa",
-              value: data.coverType ? data.coverType.replace("TAPA_", "Tapa ") : "—",
-              accent: false,
-            },
-            {
-              label: "Plantillas",
-              value: data.packagePreference === "PREMIUM" ? "15 plantillas" : "10 plantillas",
-              accent: false,
-            },
-            {
-              label: "Tipo de entrega",
-              value: data.wantsRush ? "Express" : "Normal",
-              accent: data.wantsRush,
-            },
-          ].map((field, i, arr) => (
-            <div key={field.label} style={{ padding: "14px 20px", borderRight: i < arr.length - 1 ? "1px solid #f3f4f6" : "none" }}>
-              <div style={{ fontSize: "11px", fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "5px" }}>{field.label}</div>
-              <div style={{ fontSize: "13px", fontWeight: 600, color: field.accent ? "#d97706" : "#111" }}>{field.value}</div>
-            </div>
-          ))}
+        <div className={styles.infoBody}>
+          <InfoGrid
+            items={[
+              { label: "Tipo de tapa", value: data.coverType ? data.coverType.replace("TAPA_", "Tapa ") : "—" },
+              { label: "Plantillas", value: data.packagePreference === "PREMIUM" ? "15 plantillas" : "10 plantillas" },
+              { label: "Tipo de entrega", value: data.wantsRush ? <span style={{ color: "#d97706" }}>Express</span> : "Normal" },
+            ]}
+          />
         </div>
-      </div>
+      </section>
 
       {/* ── Personajes del libro ── */}
       {data.characterMeta && (
@@ -624,15 +601,15 @@ export default function SolicitudDetallePage() {
         const showGrouped = groups.length > 0 && groups.some((g) => g.ids.length > 0);
 
         return (
-          <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", padding: "20px 24px", marginBottom: "24px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div className={styles.card}>
+            <div className={styles.photosHeader}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Fotos del cliente</span>
                 <span style={{ fontSize: "11px", fontWeight: 600, color: "#6b7280", background: "#f3f4f6", borderRadius: "999px", padding: "1px 8px" }}>{data.assetIds.length}</span>
               </div>
               {data.assetIds.length > 0 && (
                 <button onClick={() => data.assetIds.forEach((id) => { const url = assetUrls[id]; if (url) forceDownload(url, `foto_${id}.jpg`); })}
-                  style={{ padding: "5px 12px", borderRadius: "7px", border: "1px solid #e5e7eb", background: "#fff", color: "#374151", fontSize: "12px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: "5px" }}>
+                  className={styles.downloadAll}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   Descargar todas
                 </button>
@@ -646,7 +623,7 @@ export default function SolicitudDetallePage() {
               (() => {
                 const cols = meta && "papa" in meta ? 4 : groups.length;
                 return (
-                  <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: "10px" }}>
+                  <ScrollRow label="Fotos del cliente" columns={cols} gap={10} itemWidth="min(150px, 44%)">
                     {groups.map((g) => {
                       const sepIdx = g.label.indexOf(" — ");
                       const role = sepIdx !== -1 ? g.label.slice(0, sepIdx) : g.label;
@@ -688,12 +665,12 @@ export default function SolicitudDetallePage() {
                         </div>
                       );
                     })}
-                  </div>
+                  </ScrollRow>
                 );
               })()
             ) : (
               // Fallback: grilla plana (registros sin characterMeta)
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: "8px" }}>
+              <div className={styles.flatPhotos}>
                 {data.assetIds.map((assetId) => {
                   const url = assetUrls[assetId];
                   const isReplacing = replacingPhoto === assetId;
@@ -728,8 +705,8 @@ export default function SolicitudDetallePage() {
       })()}
 
       {/* ── Propuestas por plantilla (unificado) ── */}
-      <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", padding: "20px 24px", marginBottom: "24px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+      <div className={styles.card}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", flexWrap: "wrap" }}>
           <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Propuestas por plantilla</span>
           <span style={{ fontSize: "11px", fontWeight: 600, color: uploadedCount === totalCount ? "#22c55e" : "#f59e0b", background: uploadedCount === totalCount ? "#f0fdf4" : "#fffbeb", borderRadius: "999px", padding: "1px 8px" }}>
             {uploadedCount}/{totalCount} subidas
@@ -739,7 +716,7 @@ export default function SolicitudDetallePage() {
           Sube el diseño terminado para cada plantilla. Se aplicará marca de agua antes de mostrárselo al cliente.
         </p>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
+        <ScrollRow label="Propuestas por plantilla" columns={3} gap={16} itemWidth="min(300px, 85%)">
           {data.templateSelections.map((ts) => {
             const proposal = data.proposals.find((p) => p.templateId === ts.templateId);
             const isUploading = uploading === ts.templateId;
@@ -793,15 +770,15 @@ export default function SolicitudDetallePage() {
                   </div>
                 ) : (
                   <div style={{ border: "2px dashed #d1d5db", borderRadius: "12px", overflow: "hidden" }}>
-                    <div onClick={() => !isUploading && fileRefs.current[ts.templateId]?.click()} style={{ cursor: isUploading ? "wait" : "pointer" }}>
+                    <button type="button" className={styles.manualUpload} onClick={() => !isUploading && fileRefs.current[ts.templateId]?.click()} style={{ cursor: isUploading ? "wait" : "pointer" }}>
                       {ts.templatePreviewUrl && (
-                        <img src={ts.templatePreviewUrl} alt={ts.templateName ?? ""} style={{ width: "100%", aspectRatio: "2 / 1", objectFit: "cover", display: "block", opacity: 0.5 }} />
+                        <img src={ts.templatePreviewUrl} alt="" style={{ width: "100%", aspectRatio: "2 / 1", objectFit: "cover", display: "block", opacity: 0.5 }} />
                       )}
-                      <div style={{ padding: "12px 12px 8px", textAlign: "center" }}>
-                        <div style={{ fontSize: "13px", fontWeight: 600, color: "#6b7280", marginBottom: "2px" }}>{ts.templateName ?? `Plantilla #${ts.templateId}`}</div>
-                        <div style={{ fontSize: "11px", color: "#9ca3af" }}>{isUploading ? "Subiendo..." : "Clic para subir propuesta a mano"}</div>
-                      </div>
-                    </div>
+                      <span style={{ display: "block", padding: "12px 12px 8px", textAlign: "center" }}>
+                        <span style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#6b7280", marginBottom: "2px" }}>{ts.templateName ?? `Plantilla #${ts.templateId}`}</span>
+                        <span style={{ display: "block", fontSize: "11px", color: "#9ca3af" }}>{isUploading ? "Subiendo..." : "Clic para subir propuesta a mano"}</span>
+                      </span>
+                    </button>
 
                     {photoGroups.length > 0 && (
                       <div style={{ borderTop: "1px solid #e5e7eb", padding: "10px 12px", background: "#fafafa" }}>
@@ -849,14 +826,14 @@ export default function SolicitudDetallePage() {
               </div>
             );
           })}
-        </div>
+        </ScrollRow>
       </div>
 
       {/* ── CTA: Enviar link al cliente ── */}
       {data.status !== "CANCELLED" && (
         <>
           {data.proposals.length > 0 && data.status === "RECEIVED" && (
-            <div style={{ borderRadius: "14px", background: "linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)", border: "1px solid #c4b5fd", padding: "24px 28px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "24px" }}>
+            <div className={styles.sendCta}>
               <div>
                 <div style={{ fontSize: "15px", fontWeight: 800, color: "#5b21b6", marginBottom: "4px" }}>Listo para enviar al cliente</div>
                 <div style={{ fontSize: "13px", color: "#6b7280", maxWidth: "480px" }}>
@@ -879,7 +856,8 @@ export default function SolicitudDetallePage() {
                     setSendingCheckout(false);
                   }
                 }}
-                style={{ flexShrink: 0, padding: "14px 28px", borderRadius: "10px", border: "none", background: sendingCheckout ? "#c4b5fd" : "#7c3aed", color: "#fff", fontSize: "14px", fontWeight: 700, cursor: sendingCheckout ? "wait" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", boxShadow: "0 4px 14px rgba(124,58,237,0.3)" }}
+                className={styles.sendCtaButton}
+                style={{ background: sendingCheckout ? "#c4b5fd" : "#7c3aed", cursor: sendingCheckout ? "wait" : "pointer" }}
               >
                 {sendingCheckout ? "Generando..." : "Enviar link unificado"}
               </button>
@@ -967,7 +945,7 @@ export default function SolicitudDetallePage() {
                     <code style={{ fontSize: "12px", background: "#dcfce7", color: "#065f46", padding: "2px 8px", borderRadius: "5px", wordBreak: "break-all" }}>{activeLink.url}</code>
                   )}
                 </div>
-                <div style={{ display: "flex", gap: "8px", flexShrink: 0 }}>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   {activeLink && (
                     <button onClick={() => navigator.clipboard.writeText(activeLink.url)}
                       style={{ padding: "8px 16px", borderRadius: "8px", border: "1px solid #22c55e", background: "#fff", color: "#065f46", fontSize: "12px", fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>

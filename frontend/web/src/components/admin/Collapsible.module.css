@@ -1,0 +1,100 @@
+/*
+ * Folds on mobile (< 768px) only. Tablet and desktop always show the content
+ * (the `hidden` attribute is overridden) and never show the toggle.
+ */
+
+.root {
+  min-width: 0;
+}
+
+.toggle {
+  display: none;
+}
+
+.content[hidden] {
+  display: block;
+}
+
+.title {
+  display: block;
+  color: #111;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.hint {
+  display: block;
+  margin-top: 2px;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.text {
+  min-width: 0;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: #9ca3af;
+  transition: transform 0.2s ease;
+}
+
+.root[data-open] > .toggle .chevron {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 767px) {
+  .root[data-active] > .header {
+    display: none;
+  }
+
+  .root[data-active] > .toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 14px 16px;
+    border: 0;
+    background: transparent;
+    color: #111;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .root[data-active] > .toggle:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: -2px;
+  }
+
+  /* Standalone: the toggle is a card of its own. */
+  .root[data-frame="card"] > .toggle {
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #fff;
+  }
+
+  .root[data-frame="card"][data-open] > .toggle {
+    margin-bottom: 12px;
+  }
+
+  /* Inside a card: the toggle is the card header. */
+  .root[data-frame="none"][data-open] > .toggle {
+    border-bottom: 1px solid #f3f4f6;
+  }
+
+  .content[hidden] {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}
