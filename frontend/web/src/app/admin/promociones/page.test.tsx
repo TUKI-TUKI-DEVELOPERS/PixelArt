@@ -41,6 +41,22 @@ function mockApi(saveResponse: () => Response) {
 }
 
 describe('Admin promociones page', () => {
+  it('shows each promotion as a card with its status, discount, scope and actions', async () => {
+    mockApi(() => json({}));
+    render(<PromocionesPage />);
+
+    const cards = within(await screen.findByRole('list', { name: 'Promociones' })).getAllByRole('listitem');
+    expect(cards).toHaveLength(1);
+    const card = within(cards[0]);
+    expect(card.getByText('NAVIDAD15')).toBeTruthy();
+    expect(card.getByText('Activa')).toBeTruthy();
+    expect(card.getByText('15%')).toBeTruthy();
+    expect(card.getByText('Libros de Familia (toda la categoría)')).toBeTruthy();
+    expect(card.getByRole('button', { name: 'Editar' })).toBeTruthy();
+    expect(card.getByRole('button', { name: 'Eliminar' })).toBeTruthy();
+  });
+
+
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
@@ -49,8 +65,10 @@ describe('Admin promociones page', () => {
   it('lists promotions with their code and what they apply to', async () => {
     mockApi(() => json({}));
     render(<PromocionesPage />);
-    expect(await screen.findByText('NAVIDAD15')).toBeTruthy();
-    expect(screen.getByText('Libros de Familia (toda la categoría)')).toBeTruthy();
+    const table = within(await screen.findByRole('table', { name: 'Promociones' }));
+    expect(table.getByText('NAVIDAD15')).toBeTruthy();
+    // Shown in its own column on desktop and folded under the code on tablet.
+    expect(table.getAllByText('Libros de Familia (toda la categoría)')).toHaveLength(2);
   });
 
   it('creates a percent promotion with code and eligibility, and shows the server 409 message', async () => {
@@ -58,7 +76,7 @@ describe('Admin promociones page', () => {
       json({ statusCode: 409, message: 'Se cruza en fechas y productos con la promoción NAVIDAD15' }, 409),
     );
     render(<PromocionesPage />);
-    await screen.findByText('NAVIDAD15');
+    await screen.findAllByText('NAVIDAD15');
 
     fireEvent.click(screen.getByRole('button', { name: /Nueva Promoción/ }));
     fireEvent.change(screen.getByLabelText('Código'), { target: { value: ' MiFamilia10 ' } });
@@ -85,7 +103,7 @@ describe('Admin promociones page', () => {
   it('creates a promotion for one photobook theme and the custom photobook', async () => {
     const fetchMock = mockApi(() => json({ id: 20 }));
     render(<PromocionesPage />);
-    await screen.findByText('NAVIDAD15');
+    await screen.findAllByText('NAVIDAD15');
 
     fireEvent.click(screen.getByRole('button', { name: /Nueva Promoción/ }));
     fireEvent.change(screen.getByLabelText('Código'), { target: { value: 'Viajes10' } });
@@ -107,7 +125,7 @@ describe('Admin promociones page', () => {
   it('"Todos los photobooks de plantilla" replaces the individual themes', async () => {
     const fetchMock = mockApi(() => json({ id: 21 }));
     render(<PromocionesPage />);
-    await screen.findByText('NAVIDAD15');
+    await screen.findAllByText('NAVIDAD15');
 
     fireEvent.click(screen.getByRole('button', { name: /Nueva Promoción/ }));
     fireEvent.change(screen.getByLabelText('Código'), { target: { value: 'Fotos15' } });
@@ -127,7 +145,7 @@ describe('Admin promociones page', () => {
   it('requires at least one product before calling the API', async () => {
     const fetchMock = mockApi(() => json({}));
     render(<PromocionesPage />);
-    await screen.findByText('NAVIDAD15');
+    await screen.findAllByText('NAVIDAD15');
 
     fireEvent.click(screen.getByRole('button', { name: /Nueva Promoción/ }));
     fireEvent.change(screen.getByLabelText('Código'), { target: { value: 'X10' } });

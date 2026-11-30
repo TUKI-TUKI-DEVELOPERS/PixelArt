@@ -1,0 +1,23 @@
+/* Keeps this page's editorial title next to the shared PageHeader. */
+.header h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+
+.header h1 + p {
+  margin-top: 8px;
+  color: #666;
+}
+
+.cardIdea {
+  flex-basis: 100%;
+  color: #111;
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .header h1 {
+    font-size: 26px;
+  }
+}
