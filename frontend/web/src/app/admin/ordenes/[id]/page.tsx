@@ -1,11 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { tokens } from "@/lib/design-tokens";
 import { orderDiscountLabel, type OrderPromotionFields } from "@/lib/promotions/order-discount";
 import { downloadFile, downloadPdf } from "@/lib/download";
+import AdminPage from "@/components/admin/AdminPage";
+import Collapsible from "@/components/admin/Collapsible";
+import InfoGrid from "@/components/admin/InfoGrid";
+import styles from "./page.module.css";
 
 const printActionStyle = { padding: "8px 12px", borderRadius: "6px", border: `1px solid ${tokens.colors.neutral.surface.border}`, background: tokens.colors.neutral.surface.base, color: tokens.colors.neutral.text.secondary, fontSize: "12px", fontWeight: 600, cursor: "pointer", fontFamily: tokens.fonts.body };
 
@@ -631,6 +635,11 @@ export default function OrdenDetallePage() {
   const nextSt = NEXT_STATUS[data.status];
   const nextStInfo = nextSt ? STATUS_MAP[nextSt] : null;
   const currentStepIndex = STATUS_ORDER.indexOf(data.status);
+  // Mobile progress summary: same status list as the stepper.
+  const progressTitle = currentStepIndex >= 0 ? `Paso ${currentStepIndex + 1} de ${STATUS_ORDER.length} · ${st.label}` : st.label;
+  const followingStep = currentStepIndex >= 0 && currentStepIndex < STATUS_ORDER.length - 1 ? STATUS_MAP[STATUS_ORDER[currentStepIndex + 1]] : null;
+  const printFilesTotal = 2 + (data.templateSelections?.length ?? 0) * 2;
+  const printFilesConfirmed = printAssets.filter((a) => a.status === "CONFIRMED" && a.assetType !== "ADDON").length;
 
   // Cover no tiene templateId propio (1 por pedido, no por plantilla) — usa
   // esta key ficticia para reusar selectedPhoto/uploadPhotoError (Record
@@ -679,7 +688,7 @@ export default function OrdenDetallePage() {
   })();
 
   return (
-    <div style={{ padding: "32px" }}>
+    <AdminPage>
       <style dangerouslySetInnerHTML={{ __html: "@keyframes order-gen-spin { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .cmyk-spinner { animation: none !important; } }" }} />
 
       {/* ── 1. Header ── */}
@@ -700,7 +709,7 @@ export default function OrdenDetallePage() {
           )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
-          <h1 style={{ margin: 0, fontSize: "28px", fontWeight: 800, color: "#111" }}>{data.customerFullName}</h1>
+          <h1 className={styles.title}>{data.customerFullName}</h1>
           <span style={{ padding: "4px 14px", borderRadius: "8px", background: st.bg, color: st.text, fontSize: "13px", fontWeight: 700 }}>{st.label}</span>
           <span style={{ fontSize: "12px", fontWeight: 600, padding: "4px 10px", borderRadius: "6px", background: data.channel === "CUSTOM_BOOK" ? "#fef3c7" : "#ede9fe", color: data.channel === "CUSTOM_BOOK" ? "#92400e" : "#5b21b6" }}>
             {data.channel === "CUSTOM_BOOK" ? "Libro personalizado" : "Photobook"}
@@ -710,9 +719,19 @@ export default function OrdenDetallePage() {
 
       {/* ── 2. Progreso ── */}
       <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "20px", overflow: "hidden" }}>
-        <div style={{ padding: "16px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "24px", flexWrap: "wrap" }}>
-          {/* Stepper */}
-          <div style={{ overflowX: "auto", flex: 1 }}>
+        <div className={styles.progressRow}>
+          {/* Mobile: compact progress instead of the stepper */}
+          <div className={styles.progressCompact} style={{ "--progress-accent": st.accent } as CSSProperties}>
+            <p className={styles.progressTitle}>{progressTitle}</p>
+            <div className={styles.progressBar} aria-hidden="true">
+              {STATUS_ORDER.map((s, i) => (
+                <span key={s} data-state={i < currentStepIndex ? "done" : i === currentStepIndex ? "current" : undefined} />
+              ))}
+            </div>
+            {followingStep && <p className={styles.progressNext}>{`Siguiente: ${followingStep.label}`}</p>}
+          </div>
+          {/* Stepper (tablet/desktop): scrolls inside its own box when it does not fit */}
+          <div className={styles.stepper}>
             <div style={{ display: "flex", alignItems: "flex-start", minWidth: "max-content" }}>
               {STATUS_ORDER.map((s, i) => {
                 const info = STATUS_MAP[s];
@@ -757,6 +776,7 @@ export default function OrdenDetallePage() {
             <button
               disabled={acting}
               onClick={advanceStatus}
+              className={styles.advanceButton}
               style={{ flexShrink: 0, padding: "10px 22px", borderRadius: "10px", border: "none", background: acting ? "#e5e7eb" : nextStInfo.accent, color: "#fff", fontSize: "13px", fontWeight: 700, cursor: acting ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", boxShadow: acting ? "none" : `0 4px 12px ${nextStInfo.accent}44` }}>
               {acting ? "..." : `→ ${nextStInfo.label}`}
             </button>
@@ -771,23 +791,25 @@ export default function OrdenDetallePage() {
       </div>
 
       {/* ── 3. Info strip ── */}
-      <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
-          {[
-            { label: "Email",    value: data.customerEmail },
+      <div className={styles.infoCard}>
+        <InfoGrid
+          items={[
+            { label: "Email", value: data.customerEmail, full: "mobile" },
             { label: "Teléfono", value: data.customerPhone || "—" },
-            { label: data.manualPricing ? "Precio acordado" : "Total", value: data.manualPricing
-              ? data.customCoverSurchargeCents == null ? "Por WhatsApp" : `S/ ${(data.totalAmountCents / 100).toFixed(2)} · incluye S/ ${(data.customCoverSurchargeCents / 100).toFixed(2)} por tapas`
-              : `S/ ${(data.totalAmountCents / 100).toFixed(2)}`, accent: true, sub: orderDiscountLabel(data) },
-            { label: "Entrega",  value: data.estimatedDeliveryDate ?? "—" },
-          ].map((f, i, arr) => (
-            <div key={f.label} style={{ padding: "14px 20px", borderRight: i < arr.length - 1 ? "1px solid #f3f4f6" : "none" }}>
-              <div style={{ fontSize: "11px", fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "5px" }}>{f.label}</div>
-              <div style={{ fontSize: "13px", fontWeight: 700, color: f.accent ? "#111" : "#374151" }}>{f.value}</div>
-              {"sub" in f && f.sub && <div style={{ marginTop: "3px", fontSize: "12px", fontWeight: 600, color: "#5b21b6" }}>{f.sub}</div>}
-            </div>
-          ))}
-        </div>
+            {
+              label: data.manualPricing ? "Precio acordado" : "Total",
+              value: (
+                <>
+                  {data.manualPricing
+                    ? data.customCoverSurchargeCents == null ? "Por WhatsApp" : `S/ ${(data.totalAmountCents / 100).toFixed(2)} · incluye S/ ${(data.customCoverSurchargeCents / 100).toFixed(2)} por tapas`
+                    : `S/ ${(data.totalAmountCents / 100).toFixed(2)}`}
+                  {orderDiscountLabel(data) && <span className={styles.discount}>{orderDiscountLabel(data)}</span>}
+                </>
+              ),
+            },
+            { label: "Entrega", value: data.estimatedDeliveryDate ?? "—" },
+          ]}
+        />
       </div>
 
       {data.channel === "PHOTOBOOK" && data.photobookDelivery && (
@@ -805,9 +827,9 @@ export default function OrdenDetallePage() {
           <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Voucher de pago</span>
         </div>
         {data.paymentProof ? (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0" }}>
+          <div className={styles.voucherGrid}>
             {/* Imagen */}
-            <div style={{ padding: "20px", borderRight: "1px solid #f3f4f6", position: "relative" }}>
+            <div className={styles.voucherImage}>
               <img
                 src={data.paymentProof.voucherUrl}
                 alt="Voucher"
@@ -820,7 +842,7 @@ export default function OrdenDetallePage() {
               </button>
             </div>
             {/* Datos + acciones */}
-            <div style={{ padding: "24px 28px", display: "flex", flexDirection: "column", justifyContent: "center", gap: "16px" }}>
+            <div className={styles.voucherData}>
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 {[
                   { label: "Método",  value: data.paymentProof.paymentMethod },
@@ -858,10 +880,16 @@ export default function OrdenDetallePage() {
       {/* ── 6. PDF para imprenta ── */}
       {data.channel === "PHOTOBOOK" && PDF_ELIGIBLE_STATUSES.includes(data.status) && (
         <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
-          <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6" }}>
-            <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>PDF para imprenta</span>
-          </div>
-          <div style={{ padding: "20px 24px" }}>
+          <Collapsible
+            title="PDF para imprenta"
+            hint="RGB y CMYK"
+            header={
+              <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6" }}>
+                <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>PDF para imprenta</span>
+              </div>
+            }
+          >
+          <div className={styles.sectionBody}>
             {pdfSuccess && (
               <div style={{ marginBottom: "12px", padding: "10px 14px", borderRadius: "8px", background: "#f0fdf4", border: "1px solid #bbf7d0", display: "flex", alignItems: "center", gap: "8px" }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>
@@ -926,19 +954,26 @@ export default function OrdenDetallePage() {
               </div>
             )}
           </div>
+          </Collapsible>
         </div>
       )}
 
       {/* ── 6b. Diseño del libro (degradado + dedicatoria, automáticos) ── */}
       {data.channel === "CUSTOM_BOOK" && PDF_ELIGIBLE_STATUSES.includes(data.status) && (
         <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
-          <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6" }}>
-            <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Diseño del libro</span>
-            <div style={{ fontSize: "12px", color: "#9ca3af", marginTop: "2px" }}>
-              Página de degradado + dedicatoria se generan solas — nada de esto se sube a mano. El texto sale del cliente pero puedes editarlo antes de mandarlo al PDF.
-            </div>
-          </div>
-          <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}>
+          <Collapsible
+            title="Diseño del libro"
+            hint="Degradado y dedicatoria"
+            header={
+              <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6" }}>
+                <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Diseño del libro</span>
+                <div style={{ fontSize: "12px", color: "#9ca3af", marginTop: "2px" }}>
+                  Página de degradado + dedicatoria se generan solas — nada de esto se sube a mano. El texto sale del cliente pero puedes editarlo antes de mandarlo al PDF.
+                </div>
+              </div>
+            }
+          >
+          <div className={styles.sectionBody} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
                 <span style={{ fontSize: "12px", fontWeight: 600, color: "#374151" }}>Dedicatoria</span>
@@ -975,7 +1010,7 @@ export default function OrdenDetallePage() {
               <div style={{ flex: 1, minWidth: "120px", height: "36px", borderRadius: "8px", background: `linear-gradient(135deg, ${gradientStartDraft}, ${gradientEndDraft})` }} />
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <button
                 disabled={savingDesign}
                 onClick={handleSaveDesign}
@@ -987,28 +1022,28 @@ export default function OrdenDetallePage() {
               )}
             </div>
           </div>
+          </Collapsible>
         </div>
       )}
 
       {/* ── 7. Archivos para imprenta (solo CUSTOM_BOOK) ── */}
       {data.channel === "CUSTOM_BOOK" && PDF_ELIGIBLE_STATUSES.includes(data.status) && (
         <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
-          <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Archivos para imprenta</span>
-              {(() => {
-                const total = 2 + (data.templateSelections?.length ?? 0) * 2;
-                const uploaded = printAssets.filter((a) => a.status === "CONFIRMED" && a.assetType !== "ADDON").length;
-                const allDone = uploaded >= total;
-                return (
-                  <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "999px", background: allDone ? "#d1fae5" : "#fef3c7", color: allDone ? "#065f46" : "#92400e" }}>
-                    {uploaded} / {total} archivos
+          <Collapsible
+            title="Archivos para imprenta"
+            hint={`${printFilesConfirmed} / ${printFilesTotal} archivos · RGB y CMYK`}
+            header={
+              <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Archivos para imprenta</span>
+                  <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "999px", background: printFilesConfirmed >= printFilesTotal ? "#d1fae5" : "#fef3c7", color: printFilesConfirmed >= printFilesTotal ? "#065f46" : "#92400e" }}>
+                    {printFilesConfirmed} / {printFilesTotal} archivos
                   </span>
-                );
-              })()}
-            </div>
-            <span style={{ fontSize: "11px", color: "#9ca3af" }}>20.5 × 29 cm</span>
-          </div>
+                </div>
+                <span style={{ fontSize: "11px", color: "#9ca3af" }}>20.5 × 29 cm</span>
+              </div>
+            }
+          >
 
           {/* Generar con IA — Tapa, Contraportada y Add-on. Sección separada
               de "Páginas interiores" (más abajo) porque son partes distintas
@@ -1033,18 +1068,18 @@ export default function OrdenDetallePage() {
               ) : null;
 
             return (
-              <div style={{ padding: "16px 24px", borderBottom: "1px solid #f3f4f6", display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div className={styles.subSection}>
                 <div style={{ fontSize: "11px", fontWeight: 700, color: "#7c3aed", textTransform: "uppercase", letterSpacing: "0.4px" }}>
                   Generar con IA — Tapa y Contraportada
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))", gap: "12px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 420px), 1fr))", gap: "12px" }}>
                   {/* ── Portada ── */}
                   <div style={{ border: "1px solid #e5e7eb", borderRadius: "10px", padding: "12px 14px", background: "#fafafa" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
                       <span style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>Portada</span>
                       <StatusBadge pending={!!coverPending} confirmed={!!coverConfirmed} />
                     </div>
-                    <div style={{ display: "flex", gap: "16px", alignItems: "flex-start" }}>
+                    <div style={{ display: "flex", gap: "16px", alignItems: "flex-start", flexWrap: "wrap" }}>
                       {coverPreview && (
                         <img
                           src={coverPreview.previewUrl}
@@ -1053,7 +1088,7 @@ export default function OrdenDetallePage() {
                           style={{ width: "130px", height: "92px", objectFit: "contain", background: "#fff", borderRadius: "8px", border: "1px solid #e5e7eb", display: "block", cursor: "zoom-in", flexShrink: 0 }}
                         />
                       )}
-                      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
+                      <div style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
                         {photoGroups.length > 0 && (
                           <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
                             {photoGroups.map((g) => {
@@ -1127,7 +1162,7 @@ export default function OrdenDetallePage() {
                       <span style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>Contraportada</span>
                       <StatusBadge pending={!!backCoverPending} confirmed={!!backCoverConfirmed} />
                     </div>
-                    <div style={{ display: "flex", gap: "16px", alignItems: "flex-start" }}>
+                    <div style={{ display: "flex", gap: "16px", alignItems: "flex-start", flexWrap: "wrap" }}>
                       {backCoverPreview && (
                         <img
                           src={backCoverPreview.previewUrl}
@@ -1136,7 +1171,7 @@ export default function OrdenDetallePage() {
                           style={{ width: "130px", height: "92px", objectFit: "contain", background: "#fff", borderRadius: "8px", border: "1px solid #e5e7eb", display: "block", cursor: "zoom-in", flexShrink: 0 }}
                         />
                       )}
-                      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
+                      <div style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
                         <div style={{ fontSize: "11px", color: "#9ca3af" }}>Fondo + texto — no lleva fotos reales, no hay nada que elegir acá.</div>
                         <div>
                           <label htmlFor="back-cover-refinement" style={{ display: "block", fontSize: "11px", color: "#6b7280", marginBottom: "4px" }}>Ajuste de IA para la contratapa (opcional)</label>
@@ -1176,7 +1211,7 @@ export default function OrdenDetallePage() {
                     <span style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>Add-on</span>
                     {addonAsset && <StatusBadge pending={addonAsset.status === "PENDING_REVIEW"} confirmed={addonAsset.status === "CONFIRMED"} />}
                   </div>
-                  <div style={{ display: "flex", gap: "16px", alignItems: "flex-start" }}>
+                  <div style={{ display: "flex", gap: "16px", alignItems: "flex-start", flexWrap: "wrap" }}>
                     {addonAsset && (
                       <img
                         src={addonAsset.previewUrl}
@@ -1185,7 +1220,7 @@ export default function OrdenDetallePage() {
                         style={{ width: "130px", height: "92px", objectFit: "contain", background: "#fff", borderRadius: "8px", border: "1px solid #e5e7eb", display: "block", cursor: "zoom-in", flexShrink: 0 }}
                       />
                     )}
-                    <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
+                    <div style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
                       <div style={{ fontSize: "11px", color: "#9ca3af" }}>
                         {addonAsset?.originalFilename
                           ? "Archivo subido manualmente — tiene prioridad, generar acá lo reemplaza."
@@ -1246,11 +1281,11 @@ export default function OrdenDetallePage() {
           {/* Generar con IA — solo para plantillas con contenido de prompt cargado.
               El upload manual de abajo sigue siendo el fallback/corrección. */}
           {data.templateSelections.some((t) => t.hasPromptContent) && (
-            <div style={{ padding: "16px 24px", borderBottom: "1px solid #f3f4f6", display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div className={styles.subSection}>
               <div style={{ fontSize: "11px", fontWeight: 700, color: "#7c3aed", textTransform: "uppercase", letterSpacing: "0.4px" }}>
                 Generar con IA — Páginas interiores
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 420px), 1fr))", gap: "12px" }}>
               {data.templateSelections.filter((t) => t.hasPromptContent).map((t) => {
                 const isGenerating = generatingSet.has(t.templateId);
                 const isVerifying = verifyingSet.has(t.templateId);
@@ -1401,7 +1436,7 @@ export default function OrdenDetallePage() {
             </div>
           )}
 
-          <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "8px" }}>
+          <div className={styles.sectionBody} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             {/* Slots: Portada → [degradado + dedicatoria, automáticos] → Plantillas (A+B) → [degradado, automático] → Add-on (opcional) → Contraportada.
                 Las filas "auto" son solo informativas (ver "Diseño del libro" para editarlas) — no tienen upload/delete. */}
             {[
@@ -1564,7 +1599,7 @@ export default function OrdenDetallePage() {
           </div>
 
           {/* PDF generado */}
-          <div style={{ padding: "0 24px 20px" }}>
+          <div className={styles.pdfBody}>
             {cbPdfError && <div role="alert" style={{ marginBottom: "12px", padding: "10px 14px", borderRadius: "8px", background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", fontSize: "13px" }}>{cbPdfError}</div>}
                 {cbPdfSuccess && (
               <div style={{ marginBottom: "12px", padding: "10px 14px", borderRadius: "8px", background: "#f0fdf4", border: "1px solid #bbf7d0", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -1655,6 +1690,7 @@ export default function OrdenDetallePage() {
               </div>
             )}
           </div>
+          </Collapsible>
         </div>
       )}
 
@@ -1709,6 +1745,22 @@ export default function OrdenDetallePage() {
         </div>
       )}
 
+      {/* ── Mobile: the next-status action stays within thumb reach ── */}
+      {nextStInfo && (
+        <>
+          <div className={styles.actionBarSpacer} aria-hidden="true" />
+          <div className={styles.actionBar}>
+            <button
+              disabled={acting}
+              onClick={advanceStatus}
+              className={styles.actionBarButton}
+              style={{ background: acting ? "#e5e7eb" : nextStInfo.accent, cursor: acting ? "not-allowed" : "pointer", boxShadow: acting ? "none" : `0 4px 12px ${nextStInfo.accent}44` }}>
+              {acting ? "..." : `→ ${nextStInfo.label}`}
+            </button>
+          </div>
+        </>
+      )}
+
       {/* ── Lightbox: ver imagen completa ── */}
       {zoomedImage && (
         <div onClick={() => setZoomedImage(null)}
@@ -1720,6 +1772,6 @@ export default function OrdenDetallePage() {
           </button>
         </div>
       )}
-    </div>
+    </AdminPage>
   );
 }

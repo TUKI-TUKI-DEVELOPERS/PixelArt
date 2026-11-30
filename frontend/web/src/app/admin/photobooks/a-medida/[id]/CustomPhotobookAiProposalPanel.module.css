@@ -82,6 +82,10 @@
   font-weight: 650;
 }
 
+.stepperMetaLabel {
+  display: none;
+}
+
 .stepperList {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1276,7 +1280,7 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .workspaceHeader,
   .stageHeader,
   .referenceToolbar,
@@ -1325,8 +1329,18 @@
     font-size: 11px;
   }
 
-  .stepCopy small {
+  /* Four labels do not fit a phone: the strip keeps the numbered steps, the meta line names the current one. */
+  .stepCopy,
+  .stepperMetaDetail {
     display: none;
+  }
+
+  .stepperMetaLabel {
+    display: inline;
+  }
+
+  .stepperList button {
+    min-height: 44px;
   }
 
   .stepActions,

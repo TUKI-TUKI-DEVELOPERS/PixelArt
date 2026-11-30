@@ -3,6 +3,11 @@
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { orderDiscountLabel, type OrderPromotionFields } from "@/lib/promotions/order-discount";
+import AdminPage from "@/components/admin/AdminPage";
+import PageHeader from "@/components/admin/PageHeader";
+import FilterChips from "@/components/admin/FilterChips";
+import DataTable, { ShowBelow, type DataTableColumn } from "@/components/admin/DataTable";
+import styles from "./page.module.css";
 
 const API = "";
 
@@ -59,6 +64,20 @@ function timeAgo(iso: string): { text: string; color: string } {
   return             { text: `${days} días`, color: "#ef4444" };
 }
 
+function ChannelBadge({ order }: { order: Order }) {
+  const isCustom = order.channel === "CUSTOM_BOOK";
+  return (
+    <span style={{ fontSize: "11px", fontWeight: 600, padding: "3px 8px", borderRadius: "4px", background: isCustom ? "#fef3c7" : "#ede9fe", color: isCustom ? "#92400e" : "#5b21b6", whiteSpace: "nowrap" }}>
+      {isCustom ? "Custom" : "Photo"}
+    </span>
+  );
+}
+
+function StatusBadge({ order }: { order: Order }) {
+  const st = STATUS_MAP[order.status] ?? { bg: "#f3f4f6", text: "#374151", label: order.status };
+  return <span style={{ padding: "4px 10px", borderRadius: "6px", background: st.bg, color: st.text, fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap" }}>{st.label}</span>;
+}
+
 // ─── Kanban Card ────────────────────────────────────────────────────────────
 function KanbanCard({ o, acting, onApprove, onReject, onAdvance }: {
   o: Order;
@@ -73,7 +92,7 @@ function KanbanCard({ o, acting, onApprove, onReject, onAdvance }: {
   const age       = timeAgo(o.createdAt);
 
   return (
-    <div style={{ background: "#fff", borderRadius: "10px", border: "1px solid #e5e7eb", padding: "12px", display: "flex", flexDirection: "column", gap: "8px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+    <div className={styles.kanbanCard}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <span style={{ fontSize: "11px", fontWeight: 600, color: "#9ca3af" }}>#{o.id}</span>
@@ -98,14 +117,14 @@ function KanbanCard({ o, acting, onApprove, onReject, onAdvance }: {
       </div>
 
       {/* Acciones */}
-      <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", paddingTop: "4px", borderTop: "1px solid #f3f4f6" }}>
+      <div className={styles.kanbanActions}>
         {o.status === "UNDER_PAYMENT_REVIEW" && (
           <>
             <button disabled={isActing} onClick={() => onApprove(o.id)}
               style={{ flex: 1, padding: "5px 0", borderRadius: "6px", border: "none", background: isActing ? "#d1fae5" : "#22c55e", color: "#fff", fontSize: "11px", fontWeight: 700, cursor: isActing ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: isActing ? 0.6 : 1 }}>
               {isActing ? "…" : "✓ Aprobar"}
             </button>
-            <button disabled={isActing} onClick={() => onReject(o.id)}
+            <button disabled={isActing} onClick={() => onReject(o.id)} aria-label="Rechazar pago" title="Rechazar pago"
               style={{ padding: "5px 8px", borderRadius: "6px", border: "1px solid #fca5a5", background: "#fff", color: "#ef4444", fontSize: "11px", fontWeight: 700, cursor: isActing ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: isActing ? 0.6 : 1 }}>
               ✕
             </button>
@@ -185,167 +204,180 @@ export default function OrdenesPage() {
     done:   orders.filter((o) => DONE_STATUSES.includes(o.status)).length,
   };
 
-  const TH: React.CSSProperties = { textAlign: "left", padding: "12px 16px", fontSize: "11px", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", borderBottom: "1px solid #e5e7eb" };
+  function renderActions(o: Order) {
+    const isActing  = acting === o.id;
+    const nextSt    = NEXT_STATUS[o.status];
+    const nextLabel = nextSt ? (STATUS_MAP[nextSt]?.label ?? nextSt) : null;
+    return (
+      <>
+        {o.status === "UNDER_PAYMENT_REVIEW" && (
+          <>
+            <button disabled={isActing} onClick={() => reviewPayment(o.id, "APPROVE")}
+              style={{ padding: "5px 10px", borderRadius: "6px", border: "none", background: isActing ? "#d1fae5" : "#22c55e", color: "#fff", fontSize: "12px", fontWeight: 700, cursor: isActing ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: isActing ? 0.6 : 1 }}>
+              {isActing ? "…" : "✓ Aprobar"}
+            </button>
+            <button disabled={isActing} onClick={() => reviewPayment(o.id, "REJECT")} aria-label="Rechazar pago" title="Rechazar pago"
+              style={{ padding: "5px 10px", borderRadius: "6px", border: "1px solid #fca5a5", background: "#fff", color: "#ef4444", fontSize: "12px", fontWeight: 700, cursor: isActing ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: isActing ? 0.6 : 1 }}>
+              ✕
+            </button>
+          </>
+        )}
+        {nextLabel && o.status !== "UNDER_PAYMENT_REVIEW" && (
+          <button disabled={isActing} onClick={() => advanceStatus(o.id, nextSt!)}
+            style={{ padding: "5px 10px", borderRadius: "6px", border: "none", background: isActing ? "#dbeafe" : "#3b82f6", color: "#fff", fontSize: "12px", fontWeight: 700, cursor: isActing ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: isActing ? 0.6 : 1, whiteSpace: "nowrap" }}>
+            {isActing ? "…" : `→ ${nextLabel}`}
+          </button>
+        )}
+        <Link href={`/admin/ordenes/${o.id}`}
+          style={{ fontSize: "12px", fontWeight: 600, color: "#6b7280", textDecoration: "none", padding: "5px 8px", borderRadius: "6px", border: "1px solid #e5e7eb", background: "#fff", whiteSpace: "nowrap" }}>
+          Ver
+        </Link>
+      </>
+    );
+  }
+
+  const columns: DataTableColumn<Order>[] = [
+    { key: "id", header: "#", cell: (o) => o.id, style: { fontSize: "13px", fontWeight: 600 }, skeletonWidth: 40 },
+    {
+      key: "customer",
+      header: "Cliente",
+      cell: (o) => (
+        <>
+          <div style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>{o.customerFullName}</div>
+          <div style={{ fontSize: "12px", color: "#9ca3af" }}>{o.customerEmail}</div>
+          {/* Tablet: the type column folds in here to leave room for the actions. */}
+          <ShowBelow breakpoint="desktop"><span className={styles.foldedBadge}><ChannelBadge order={o} /></span></ShowBelow>
+        </>
+      ),
+      skeletonWidth: 140,
+    },
+    { key: "type", header: "Tipo", cell: (o) => <ChannelBadge order={o} />, hideBelow: "desktop", skeletonWidth: 55 },
+    {
+      key: "total",
+      header: "Total",
+      cell: (o) => (
+        <>
+          S/ {(o.totalAmountCents / 100).toFixed(2)}
+          {orderDiscountLabel(o) && <div style={{ fontSize: "11px", fontWeight: 600, color: "#5b21b6" }}>{orderDiscountLabel(o)}</div>}
+        </>
+      ),
+      style: { fontSize: "13px", fontWeight: 600, whiteSpace: "nowrap" },
+      skeletonWidth: 65,
+    },
+    { key: "status", header: "Estado", cell: (o) => <StatusBadge order={o} />, skeletonWidth: 90 },
+    {
+      key: "age",
+      header: "Espera",
+      cell: (o) => timeAgo(o.createdAt).text,
+      hideBelow: "desktop",
+      style: (o) => ({ fontSize: "12px", fontWeight: 600, color: timeAgo(o.createdAt).color }),
+      skeletonWidth: 60,
+    },
+    {
+      key: "actions",
+      header: "Acción",
+      cell: (o) => <div className={styles.tableActions}>{renderActions(o)}</div>,
+      style: { paddingTop: "10px", paddingBottom: "10px" },
+      skeletonWidth: 120,
+    },
+  ];
 
   return (
-    <div style={{ padding: "32px" }}>
+    <AdminPage>
       <style>{`@keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.35}}`}</style>
 
-      {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "24px" }}>
-        <div>
-          <h1 style={{ margin: "0 0 4px 0", fontSize: "28px", fontWeight: 800, color: "#111" }}>Órdenes</h1>
-          <p style={{ margin: 0, fontSize: "14px", color: "#6b7280" }}>Todas las órdenes del sistema</p>
-        </div>
-        {/* Toggle vista */}
-        {!loading && (
-          <div style={{ display: "flex", borderRadius: "8px", border: "1px solid #e5e7eb", overflow: "hidden", background: "#fff" }}>
+      <PageHeader
+        title="Órdenes"
+        subtitle="Todas las órdenes del sistema"
+        actionsLayout="inline"
+        actions={!loading && (
+          <div className={styles.viewToggle} role="group" aria-label="Vista">
             {(["table", "kanban"] as ViewKey[]).map((v) => (
-              <button key={v} onClick={() => setView(v)}
-                style={{ padding: "8px 14px", border: "none", background: view === v ? "#111" : "#fff", color: view === v ? "#fff" : "#6b7280", cursor: "pointer", fontFamily: "inherit", fontSize: "13px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
+              <button key={v} type="button" className={styles.viewButton} aria-pressed={view === v} onClick={() => setView(v)}>
                 {v === "table" ? (
                   <>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-                    Tabla
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+                    <span className={styles.viewLabel}>Tabla</span>
                   </>
                 ) : (
                   <>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="18" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
-                    Kanban
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="18" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
+                    <span className={styles.viewLabel}>Kanban</span>
                   </>
                 )}
               </button>
             ))}
           </div>
         )}
-      </div>
+      />
 
       {/* Filtros — solo en vista tabla */}
       {!loading && view === "table" && (
-        <div style={{ display: "flex", gap: "8px", marginBottom: "20px", flexWrap: "wrap" }}>
-          {FILTERS.map((f) => {
-            const isActive = filter === f.key;
-            const isUrgent = f.key === "action" && counts.action > 0;
-            return (
-              <button key={f.key} onClick={() => setFilter(f.key)}
-                style={{ padding: "7px 16px", borderRadius: "8px", border: isActive ? "none" : "1px solid #e5e7eb", background: isActive ? "#111" : "#fff", color: isActive ? "#fff" : "#374151", fontSize: "13px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: "6px" }}>
-                {f.label}
-                <span style={{ background: isActive ? "rgba(255,255,255,0.2)" : isUrgent ? "#ef4444" : "#f3f4f6", color: isActive ? "#fff" : isUrgent ? "#fff" : "#6b7280", fontSize: "11px", fontWeight: 700, borderRadius: "999px", padding: "1px 6px", minWidth: "18px", textAlign: "center" }}>
-                  {counts[f.key]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <FilterChips
+          label="Filtrar órdenes"
+          items={FILTERS.map((f) => ({ key: f.key, label: f.label, count: counts[f.key], urgent: f.key === "action" }))}
+          value={filter}
+          onChange={setFilter}
+        />
       )}
 
       {/* ─── Vista Tabla ─────────────────────────────────────────────────── */}
       {view === "table" && (
         loading ? (
-          <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr style={{ background: "#f9fafb" }}>{["#", "Cliente", "Tipo", "Total", "Estado", "Espera", "Acción"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
-              <tbody>
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <tr key={i} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                    {[40, 140, 55, 65, 90, 60, 120].map((w, j) => (
-                      <td key={j} style={{ padding: "14px 16px" }}>
-                        <div style={{ height: 13, width: w, borderRadius: 4, background: "#f0f0f0", animation: "sk-pulse 1.4s ease-in-out infinite", animationDelay: `${i * 0.05}s` }} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable label="Órdenes" columns={columns} rows={[]} rowKey={(o) => o.id} card={() => ({})} loading />
         ) : filtered.length === 0 ? (
           <div style={{ padding: "48px", textAlign: "center", color: "#999", background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb" }}>
             No hay órdenes en esta categoría.
           </div>
         ) : (
-          <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr style={{ background: "#f9fafb" }}>{["#", "Cliente", "Tipo", "Total", "Estado", "Espera", "Acción"].map((h) => <th key={h} style={TH}>{h}</th>)}</tr></thead>
-              <tbody>
-                {filtered.map((o) => {
-                  const st        = STATUS_MAP[o.status] ?? { bg: "#f3f4f6", text: "#374151", label: o.status };
-                  const age       = timeAgo(o.createdAt);
-                  const isActing  = acting === o.id;
-                  const nextSt    = NEXT_STATUS[o.status];
-                  const nextLabel = nextSt ? (STATUS_MAP[nextSt]?.label ?? nextSt) : null;
-                  return (
-                    <tr key={o.id} style={{ borderBottom: "1px solid #f3f4f6", background: o.status === "UNDER_PAYMENT_REVIEW" ? "#fefce8" : "transparent" }}>
-                      <td style={{ padding: "14px 16px", fontSize: "13px", fontWeight: 600 }}>{o.id}</td>
-                      <td style={{ padding: "14px 16px" }}>
-                        <div style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>{o.customerFullName}</div>
-                        <div style={{ fontSize: "12px", color: "#9ca3af" }}>{o.customerEmail}</div>
-                      </td>
-                      <td style={{ padding: "14px 16px" }}>
-                        <span style={{ fontSize: "11px", fontWeight: 600, padding: "3px 8px", borderRadius: "4px", background: o.channel === "CUSTOM_BOOK" ? "#fef3c7" : "#ede9fe", color: o.channel === "CUSTOM_BOOK" ? "#92400e" : "#5b21b6" }}>
-                          {o.channel === "CUSTOM_BOOK" ? "Custom" : "Photo"}
-                        </span>
-                      </td>
-                      <td style={{ padding: "14px 16px", fontSize: "13px", fontWeight: 600 }}>
-                        S/ {(o.totalAmountCents / 100).toFixed(2)}
-                        {orderDiscountLabel(o) && <div style={{ fontSize: "11px", fontWeight: 600, color: "#5b21b6" }}>{orderDiscountLabel(o)}</div>}
-                      </td>
-                      <td style={{ padding: "14px 16px" }}>
-                        <span style={{ padding: "4px 10px", borderRadius: "6px", background: st.bg, color: st.text, fontSize: "11px", fontWeight: 600 }}>{st.label}</span>
-                      </td>
-                      <td style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 600, color: age.color }}>{age.text}</td>
-                      <td style={{ padding: "10px 16px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                          {o.status === "UNDER_PAYMENT_REVIEW" && (
-                            <>
-                              <button disabled={isActing} onClick={() => reviewPayment(o.id, "APPROVE")}
-                                style={{ padding: "5px 10px", borderRadius: "6px", border: "none", background: isActing ? "#d1fae5" : "#22c55e", color: "#fff", fontSize: "12px", fontWeight: 700, cursor: isActing ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: isActing ? 0.6 : 1 }}>
-                                {isActing ? "…" : "✓ Aprobar"}
-                              </button>
-                              <button disabled={isActing} onClick={() => reviewPayment(o.id, "REJECT")}
-                                style={{ padding: "5px 10px", borderRadius: "6px", border: "1px solid #fca5a5", background: "#fff", color: "#ef4444", fontSize: "12px", fontWeight: 700, cursor: isActing ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: isActing ? 0.6 : 1 }}>
-                                ✕
-                              </button>
-                            </>
-                          )}
-                          {nextLabel && o.status !== "UNDER_PAYMENT_REVIEW" && (
-                            <button disabled={isActing} onClick={() => advanceStatus(o.id, nextSt!)}
-                              style={{ padding: "5px 10px", borderRadius: "6px", border: "none", background: isActing ? "#dbeafe" : "#3b82f6", color: "#fff", fontSize: "12px", fontWeight: 700, cursor: isActing ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: isActing ? 0.6 : 1, whiteSpace: "nowrap" }}>
-                              {isActing ? "…" : `→ ${nextLabel}`}
-                            </button>
-                          )}
-                          <Link href={`/admin/ordenes/${o.id}`}
-                            style={{ fontSize: "12px", fontWeight: 600, color: "#6b7280", textDecoration: "none", padding: "5px 8px", borderRadius: "6px", border: "1px solid #e5e7eb", background: "#fff", whiteSpace: "nowrap" }}>
-                            Ver
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            label="Órdenes"
+            columns={columns}
+            rows={filtered}
+            rowKey={(o) => o.id}
+            rowStyle={(o) => (o.status === "UNDER_PAYMENT_REVIEW" ? { background: "#fefce8" } : undefined)}
+            card={(o) => {
+              const age = timeAgo(o.createdAt);
+              const discount = orderDiscountLabel(o);
+              return {
+                label: <>#{o.id} <ChannelBadge order={o} /></>,
+                badge: <StatusBadge order={o} />,
+                title: o.customerFullName,
+                subtitle: o.customerEmail,
+                amount: `S/ ${(o.totalAmountCents / 100).toFixed(2)}`,
+                meta: (
+                  <>
+                    {discount && <span style={{ fontWeight: 600, color: "#5b21b6" }}>{discount}</span>}
+                    <span>Espera: <span style={{ fontWeight: 600, color: age.color }}>{age.text}</span></span>
+                  </>
+                ),
+                actions: renderActions(o),
+              };
+            }}
+          />
         )
       )}
 
       {/* ─── Vista Kanban ─────────────────────────────────────────────────── */}
       {view === "kanban" && (
         loading ? (
-          <div style={{ display: "flex", gap: "16px" }}>
-            {KANBAN_COLUMNS.map((col) => (
-              <div key={col.status} style={{ minWidth: "220px", background: "#f9fafb", borderRadius: "12px", padding: "12px", display: "flex", flexDirection: "column", gap: "8px" }}>
-                <div style={{ height: "20px", width: "120px", borderRadius: "4px", background: "#e5e7eb", animation: "sk-pulse 1.4s ease-in-out infinite" }} />
-                {[1, 2].map((i) => <div key={i} style={{ height: "110px", borderRadius: "10px", background: "#e5e7eb", animation: "sk-pulse 1.4s ease-in-out infinite" }} />)}
-              </div>
-            ))}
+          <div className={styles.kanbanScroller}>
+            <div className={styles.kanbanTrack}>
+              {KANBAN_COLUMNS.map((col) => (
+                <div key={col.status} className={styles.kanbanColumn} style={{ background: "#f9fafb" }}>
+                  <div style={{ height: "20px", width: "120px", borderRadius: "4px", background: "#e5e7eb", animation: "sk-pulse 1.4s ease-in-out infinite" }} />
+                  {[1, 2].map((i) => <div key={i} style={{ height: "110px", borderRadius: "10px", background: "#e5e7eb", animation: "sk-pulse 1.4s ease-in-out infinite" }} />)}
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
-          <div style={{ overflowX: "auto", paddingBottom: "16px" }}>
-            <div style={{ display: "flex", gap: "14px", minWidth: "max-content", alignItems: "flex-start" }}>
+          <div className={styles.kanbanScroller}>
+            <div className={styles.kanbanTrack}>
               {KANBAN_COLUMNS.map((col) => {
                 const colOrders = orders.filter((o) => o.status === col.status);
                 return (
-                  <div key={col.status} style={{ width: "232px", flexShrink: 0, background: col.dim, borderRadius: "12px", padding: "12px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                  <section key={col.status} className={styles.kanbanColumn} style={{ background: col.dim }} aria-label={col.label}>
                     {/* Column header */}
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -372,13 +404,13 @@ export default function OrdenesPage() {
                         />
                       ))
                     )}
-                  </div>
+                  </section>
                 );
               })}
             </div>
           </div>
         )
       )}
-    </div>
+    </AdminPage>
   );
 }

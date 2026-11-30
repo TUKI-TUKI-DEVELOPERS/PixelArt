@@ -6,6 +6,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import AdminSidebar from "./AdminSidebar";
+import { AdminNavProvider } from "./AdminNavContext";
 
 function response(data: unknown) {
   return new Response(JSON.stringify(data), { status: 200 });
@@ -18,11 +19,6 @@ describe("AdminSidebar", () => {
   });
 
   it("shows the new custom photobook request count on its navigation item", async () => {
-    vi.stubGlobal("matchMedia", () => ({
-      matches: false,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }));
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(response([]))
       .mockResolvedValueOnce(response([]))
@@ -32,7 +28,11 @@ describe("AdminSidebar", () => {
       ]));
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<AdminSidebar />);
+    render(
+      <AdminNavProvider>
+        <AdminSidebar />
+      </AdminNavProvider>,
+    );
 
     expect(await screen.findByRole("link", { name: /Photobooks a medida 1/i })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith("/admin-api/photobook/custom-requests");

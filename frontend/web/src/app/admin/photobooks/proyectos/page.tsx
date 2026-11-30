@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useState, useEffect } from "react";
-
+import AdminPage from "@/components/admin/AdminPage";
+import PageHeader from "@/components/admin/PageHeader";
+import FilterChips from "@/components/admin/FilterChips";
+import DataTable, { type DataTableColumn } from "@/components/admin/DataTable";
+import styles from "./page.module.css";
 
 type Project = { id: number; customerEmail: string; customerFullName: string | null; photobookThemeId: number; pageCount: number; calculatedTotalCents: number; status: string; createdAt: string };
 
@@ -10,86 +14,130 @@ const STATUS_MAP: Record<string, { bg: string; text: string; label: string }> = 
   DRAFT: { bg: "#f3f4f6", text: "#6b7280", label: "Borrador" },
   CONFIRMED: { bg: "#dbeafe", text: "#1e40af", label: "Confirmado" },
   CONVERTED_TO_ORDER: { bg: "#d1fae5", text: "#065f46", label: "Orden Creada" },
+  CANCELLED: { bg: "#fee2e2", text: "#991b1b", label: "Cancelado" },
 };
+
+type FilterKey = "CONVERTED_TO_ORDER" | "CONFIRMED" | "DRAFT" | "CANCELLED";
+
+// Most projects are empty drafts, so the list opens on the ones that became orders.
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: "CONVERTED_TO_ORDER", label: "Con orden" },
+  { key: "CONFIRMED", label: "Confirmados" },
+  { key: "DRAFT", label: "Borradores" },
+  { key: "CANCELLED", label: "Cancelados" },
+];
+
+const PAGE_SIZE = 20;
+
+function statusOf(project: Project) {
+  return STATUS_MAP[project.status] ?? { bg: "#f3f4f6", text: "#374151", label: project.status };
+}
+
+function StatusBadge({ project }: { project: Project }) {
+  const st = statusOf(project);
+  return <span style={{ padding: "4px 10px", borderRadius: "6px", background: st.bg, color: st.text, fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap" }}>{st.label}</span>;
+}
+
+function formatTotal(project: Project) {
+  return `S/ ${(project.calculatedTotalCents / 100).toFixed(2)}`;
+}
+
+function formatDate(project: Project) {
+  return new Date(project.createdAt).toLocaleDateString("es-PE");
+}
+
+const COLUMNS: DataTableColumn<Project>[] = [
+  { key: "id", header: "#", cell: (p) => p.id, style: { fontSize: "13px", fontWeight: 600 }, skeletonWidth: 40 },
+  {
+    key: "customer",
+    header: "Cliente",
+    cell: (p) => (
+      <>
+        <div style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>{p.customerFullName ?? "—"}</div>
+        <div style={{ fontSize: "12px", color: "#9ca3af" }}>{p.customerEmail}</div>
+      </>
+    ),
+    skeletonWidth: 130,
+  },
+  { key: "pages", header: "Páginas", cell: (p) => p.pageCount, style: { fontSize: "13px" }, skeletonWidth: 50 },
+  { key: "total", header: "Total", cell: formatTotal, style: { fontSize: "13px", fontWeight: 600, whiteSpace: "nowrap" }, skeletonWidth: 60 },
+  { key: "status", header: "Estado", cell: (p) => <StatusBadge project={p} />, skeletonWidth: 80 },
+  { key: "date", header: "Fecha", cell: formatDate, hideBelow: "desktop", style: { fontSize: "12px", color: "#9ca3af" }, skeletonWidth: 70 },
+  {
+    key: "open",
+    header: "",
+    cell: (p) => <Link href={`/admin/photobooks/proyectos/${p.id}`} style={{ fontSize: "13px", fontWeight: 600, color: "#3b82f6", textDecoration: "none" }}>Ver</Link>,
+    skeletonWidth: 40,
+  },
+];
 
 export default function ProyectosPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<FilterKey>("CONVERTED_TO_ORDER");
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   useEffect(() => {
     fetch(`/admin-api/photobook/projects`).then((r) => r.json()).then(setProjects).catch(() => {}).finally(() => setLoading(false));
   }, []);
 
+  const filtered = projects.filter((p) => p.status === filter);
+  const visible = filtered.slice(0, visibleCount);
+
+  function changeFilter(next: FilterKey) {
+    setFilter(next);
+    setVisibleCount(PAGE_SIZE);
+  }
+
   return (
-    <div style={{ padding: "32px" }}>
-      <div style={{ marginBottom: "24px" }}>
-        <h1 style={{ margin: "0 0 4px", fontSize: "28px", fontWeight: 800, color: "#111" }}>Proyectos Photobook</h1>
-        <p style={{ margin: 0, fontSize: "14px", color: "#6b7280" }}>Proyectos confirmados por clientes</p>
-      </div>
+    <AdminPage>
+      <PageHeader title="Proyectos Photobook" subtitle="Proyectos confirmados por clientes" />
+
+      {!loading && projects.length > 0 && (
+        <FilterChips
+          label="Filtrar proyectos"
+          items={FILTERS.map((f) => ({ key: f.key, label: f.label, count: projects.filter((p) => p.status === f.key).length }))}
+          value={filter}
+          onChange={changeFilter}
+        />
+      )}
 
       {loading ? (
-        <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", overflow: "hidden" }}>
-          <style>{`@keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.35}}`}</style>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: "#f9fafb" }}>
-                {["#", "Cliente", "Páginas", "Total", "Estado", "Fecha", ""].map((h) => (
-                  <th key={h} style={{ textAlign: "left", padding: "12px 16px", fontSize: "11px", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", borderBottom: "1px solid #e5e7eb" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: 6 }).map((_, i) => (
-                <tr key={i} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                  {[40, 130, 50, 60, 80, 70, 40].map((w, j) => (
-                    <td key={j} style={{ padding: "14px 16px" }}>
-                      <div style={{ height: 13, width: w, borderRadius: 4, background: "#f0f0f0", animation: "sk-pulse 1.4s ease-in-out infinite", animationDelay: `${i * 0.05}s` }} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable label="Proyectos photobook" columns={COLUMNS} rows={[]} rowKey={(p) => p.id} card={() => ({})} loading />
       ) : projects.length === 0 ? (
         <div style={{ padding: "48px", textAlign: "center", color: "#999" }}>No hay proyectos aún.</div>
+      ) : filtered.length === 0 ? (
+        <div className={styles.empty}>No hay proyectos en esta categoría.</div>
       ) : (
-        <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: "#f9fafb" }}>
-                {["#", "Cliente", "Páginas", "Total", "Estado", "Fecha", ""].map((h) => (
-                  <th key={h} style={{ textAlign: "left", padding: "12px 16px", fontSize: "11px", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", borderBottom: "1px solid #e5e7eb" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {projects.map((p) => {
-                const st = STATUS_MAP[p.status] ?? { bg: "#f3f4f6", text: "#374151", label: p.status };
-                return (
-                  <tr key={p.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                    <td style={{ padding: "14px 16px", fontSize: "13px", fontWeight: 600 }}>{p.id}</td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <div style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>{p.customerFullName ?? "—"}</div>
-                      <div style={{ fontSize: "12px", color: "#9ca3af" }}>{p.customerEmail}</div>
-                    </td>
-                    <td style={{ padding: "14px 16px", fontSize: "13px" }}>{p.pageCount}</td>
-                    <td style={{ padding: "14px 16px", fontSize: "13px", fontWeight: 600 }}>S/ {(p.calculatedTotalCents / 100).toFixed(2)}</td>
-                    <td style={{ padding: "14px 16px" }}><span style={{ padding: "4px 10px", borderRadius: "6px", background: st.bg, color: st.text, fontSize: "11px", fontWeight: 600 }}>{st.label}</span></td>
-                    <td style={{ padding: "14px 16px", fontSize: "12px", color: "#9ca3af" }}>{new Date(p.createdAt).toLocaleDateString("es-PE")}</td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <Link href={`/admin/photobooks/proyectos/${p.id}`} style={{ fontSize: "13px", fontWeight: 600, color: "#3b82f6", textDecoration: "none" }}>Ver</Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <DataTable
+            label="Proyectos photobook"
+            columns={COLUMNS}
+            rows={visible}
+            rowKey={(p) => p.id}
+            rowHref={(p) => `/admin/photobooks/proyectos/${p.id}`}
+            rowLabel={(p) => `Ver proyecto #${p.id}`}
+            card={(p) => ({
+              label: `Proyecto #${p.id}`,
+              badge: <StatusBadge project={p} />,
+              title: p.customerFullName ?? "—",
+              subtitle: `${p.pageCount} páginas · ${formatDate(p)}`,
+              amount: formatTotal(p),
+            })}
+          />
+          <div className={styles.pager}>
+            <p className={styles.pagerStatus}>Mostrando {visible.length} de {filtered.length}</p>
+            {visible.length < filtered.length && (
+              <button type="button" className={styles.loadMore} onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}>
+                Cargar más
+              </button>
+            )}
+          </div>
+        </>
       )}
 
       {/* Leyenda de estados */}
-      <div style={{ marginTop: "20px", padding: "20px 24px", background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb" }}>
+      <div className={styles.legend}>
         <div style={{ fontSize: "11px", fontWeight: 700, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.6px", marginBottom: "14px" }}>
           Guía de estados
         </div>
@@ -117,6 +165,6 @@ export default function ProyectosPage() {
           ))}
         </div>
       </div>
-    </div>
+    </AdminPage>
   );
 }

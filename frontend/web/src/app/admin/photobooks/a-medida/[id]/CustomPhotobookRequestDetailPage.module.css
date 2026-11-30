@@ -1,15 +1,46 @@
+/*
+ * Breakpoints: mobile < 768px, tablet 768–1023px, desktop ≥ 1024px.
+ * Below 1024px the page is one column (a 290px sidebar left the cover
+ * workspace ~380px wide at 820px). Desktop keeps the sidebar.
+ */
+
+.page {
+  width: min(100% - 48px, 1050px);
+  margin: 0 auto;
+  padding: 32px 0 72px;
+}
+
 .header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
+  padding: 28px 0 32px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.heading {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: #111;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
 }
 
 .content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
   padding-top: 32px;
+}
+
+.main {
+  min-width: 0;
 }
 
 .sidebar {
@@ -48,16 +79,34 @@
   overflow-wrap: anywhere;
 }
 
+/* Below 1024px every action is a card of its own. */
+.actions {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
 .actionSection {
   display: grid;
   gap: 12px;
-  margin-top: 24px;
-  padding-top: 18px;
-  border-top: 1px solid rgba(139, 115, 85, 0.18);
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(139, 115, 85, 0.18);
+  border-radius: 12px;
+  background: #faf8f3;
 }
 
 .actionSection .sidebarLabel {
   margin-bottom: 0;
+}
+
+.productionSection {
+  border: 1.5px solid #b7d6ea;
+  background: #f3faff;
+}
+
+.productionSection .sidebarLabel {
+  color: #176fae;
 }
 
 .actionDescription,
@@ -72,6 +121,7 @@
 .secondaryAction {
   min-height: 42px;
   border-radius: 8px;
+  font-family: inherit;
   font-size: 13px;
   font-weight: 800;
   text-align: center;
@@ -127,28 +177,106 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
   border: 1px solid rgba(128, 65, 135, 0.35);
   background: rgba(128, 65, 135, 0.08);
   color: #68346e;
+  cursor: pointer;
 }
 
-.secondaryAction:hover {
+.secondaryAction:hover:not(:disabled) {
   border-color: #804187;
   background: rgba(128, 65, 135, 0.14);
 }
 
-@media (max-width: 760px) {
+.secondaryAction:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Desktop: workspace on the left; client card with the actions under it on the right. */
+@media (min-width: 1024px) {
+  .content {
+    grid-template-columns: minmax(0, 1fr) 290px;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 32px;
+    row-gap: 0;
+  }
+
+  .main {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+
+  .sidebar {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .actions {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    padding: 0 20px 20px;
+    border: 1px solid rgba(139, 115, 85, 0.18);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    background: #faf8f3;
+  }
+
+  /* Client card and actions read as one sidebar card. */
+  .sidebar[data-joined] {
+    padding-bottom: 0;
+    border-bottom: 0;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .actionSection,
+  .productionSection {
+    margin-top: 24px;
+    padding: 18px 0 0;
+    border: 0;
+    border-top: 1px solid rgba(139, 115, 85, 0.18);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .productionSection .sidebarLabel {
+    color: #8b7355;
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    width: min(100% - 32px, 1050px);
+    padding: 16px 0 48px;
+  }
+
   .header {
     align-items: stretch;
     flex-direction: column;
+    gap: 16px;
+    padding: 20px 0 24px;
   }
 
   .header > a {
     align-self: flex-start;
   }
 
+  .title {
+    font-size: 26px;
+    line-height: 1.15;
+  }
+
   .content {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+    gap: 16px;
+    padding-top: 24px;
+  }
+
+  /* The folded cover workspace sits right under its toggle. */
+  .coverFold[data-active] > div:last-child > section {
+    margin-top: 0;
   }
 }
