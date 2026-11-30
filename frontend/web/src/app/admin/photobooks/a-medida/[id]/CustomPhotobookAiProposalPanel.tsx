@@ -502,8 +502,9 @@ export function CustomPhotobookAiProposalPanel({ requestId, coverMode }: Props) 
 
       <nav aria-label="Pasos para preparar la cubierta" className={styles.stepper}>
         <div aria-live="polite" className={styles.stepperMeta}>
-          <span>Paso {activeStepIndex + 1} de {WORKFLOW_STEPS.length}</span>
-          <span>{activeStepInfo.detail}</span>
+          {/* Mobile hides the step names in the strip, so the current one is named here. */}
+          <span>Paso {activeStepIndex + 1} de {WORKFLOW_STEPS.length}<span className={styles.stepperMetaLabel}> · {activeStepInfo.label}</span></span>
+          <span className={styles.stepperMetaDetail}>{activeStepInfo.detail}</span>
         </div>
         <ol className={styles.stepperList}>
           {WORKFLOW_STEPS.map((step, index) => {

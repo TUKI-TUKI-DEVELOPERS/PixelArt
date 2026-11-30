@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { downloadPdf } from '@/lib/download';
+
+vi.mock('@/lib/download', () => ({ downloadPdf: vi.fn() }));
 
 vi.mock('./CustomPhotobookAiProposalPanel', () => ({
   CustomPhotobookAiProposalPanel: () => <div data-testid="proposal-panel" />,
@@ -66,25 +69,95 @@ describe('CustomPhotobookRequestDetailPage', () => {
     expect(screen.getByText('Quisiera una composición más limpia detrás de la foto.')).toBeTruthy();
   });
 
-  it('shows both production downloads only after the request is finalized', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        ...baseRequest,
-        status: 'READY_FOR_PRODUCTION',
-        linkedPhotobookProjectId: 77,
-      }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        pdfUrl: 'https://assets.test/photobook-renders/77.pdf',
-        coverWrapUrl: 'https://assets.test/photobook-renders/77-cover-wrap.pdf',
-        generatedAt: '2026-09-29T12:00:00.000Z',
-      }), { status: 200 }));
-    vi.stubGlobal('fetch', fetchMock);
+  describe('production files', () => {
+    const coversUrl = 'https://assets.test/photobook-renders/77/generation-1/covers.pdf';
+    const interiorUrl = 'https://assets.test/photobook-renders/77/generation-1/interior.pdf';
+    const legacyUrl = 'https://assets.test/photobook-renders/77.pdf';
 
-    render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+    function stubReady(renderBody: object) {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const path = String(input);
+        if (path === '/admin-api/photobook/custom-requests/41') {
+          return new Response(JSON.stringify({ ...baseRequest, status: 'READY_FOR_PRODUCTION', linkedPhotobookProjectId: 77 }), { status: 200 });
+        }
+        if (path === '/admin-api/photobook/projects/77/render') return new Response(JSON.stringify(renderBody), { status: 200 });
+        return new Response('{}', { status: 404 });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    }
 
-    expect((await screen.findByRole('link', { name: 'Descargar interior PDF' })).getAttribute('href')).toBe('https://assets.test/photobook-renders/77.pdf');
-    expect(screen.getByRole('link', { name: 'Descargar cubierta y lomo PDF' }).getAttribute('href')).toBe('https://assets.test/photobook-renders/77-cover-wrap.pdf');
-    expect(fetchMock).toHaveBeenCalledWith('/admin-api/photobook/projects/77/render');
+    it('downloads the covers and the interior separately with the render contract of the API', async () => {
+      const fetchMock = stubReady({ pdfUrl: coversUrl, coversUrl, interiorUrl, isLegacyCombined: false, legacyCombinedUrl: null, generatedAt: '2026-09-29T12:00:00.000Z' });
+
+      render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Descargar tapa / cubiertas RGB' }));
+      expect(downloadPdf).toHaveBeenCalledWith(coversUrl, 'photobook_77_cubiertas-rgb.pdf');
+      fireEvent.click(screen.getByRole('button', { name: 'Descargar interior RGB' }));
+      expect(downloadPdf).toHaveBeenCalledWith(interiorUrl, 'photobook_77_interior-rgb.pdf');
+
+      expect(screen.getByText('Para imprenta, usa las exportaciones CMYK desde la orden.')).toBeTruthy();
+      expect(screen.queryByText(/aún no se generaron/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /Archivo anterior/ })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Descargar/ })).toBeNull();
+      expect(fetchMock).toHaveBeenCalledWith('/admin-api/photobook/projects/77/render');
+    });
+
+    it('offers a legacy combined render as a single file with its explanation', async () => {
+      stubReady({ pdfUrl: legacyUrl, coversUrl: null, interiorUrl: null, isLegacyCombined: true, legacyCombinedUrl: legacyUrl, generatedAt: '2026-09-29T12:00:00.000Z' });
+
+      render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Archivo anterior: tapa e interior juntos' }));
+      expect(downloadPdf).toHaveBeenCalledWith(legacyUrl, 'photobook_77_legacy-combinado.pdf');
+      expect(screen.getByText('Este archivo anterior contiene la tapa y el interior juntos. Para imprenta, usa las exportaciones CMYK desde la orden.')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /tapa \/ cubiertas RGB/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /interior RGB/ })).toBeNull();
+      expect(screen.queryByText(/aún no se generaron/)).toBeNull();
+    });
+
+    it('shows the download error instead of saving a broken file', async () => {
+      const alertMock = vi.fn();
+      vi.stubGlobal('alert', alertMock);
+      vi.mocked(downloadPdf).mockRejectedValueOnce(new Error('El servidor no devolvió un PDF válido. No se guardó nada.'));
+      stubReady({ pdfUrl: coversUrl, coversUrl, interiorUrl, isLegacyCombined: false, legacyCombinedUrl: null, generatedAt: '2026-09-29T12:00:00.000Z' });
+
+      render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Descargar interior RGB' }));
+
+      await waitFor(() => expect(alertMock).toHaveBeenCalledWith('El servidor no devolvió un PDF válido. No se guardó nada.'));
+    });
+
+    it('puts the production files before the cover preparation, which folds as completed', async () => {
+      stubReady({ pdfUrl: coversUrl, coversUrl, interiorUrl, isLegacyCombined: false, legacyCombinedUrl: null, generatedAt: '2026-09-29T12:00:00.000Z' });
+
+      render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+
+      const files = await screen.findByRole('region', { name: 'Archivos de producción' });
+      const revision = screen.getByRole('region', { name: 'Revisión interna del photobook' });
+      const toggle = screen.getByRole('button', { name: /Preparación de cubierta.*Completada/ });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      const panel = document.querySelector('[data-testid="proposal-panel"]')!;
+      expect(files.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(revision.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('keeps the cover preparation open and first while the request is still in progress', async () => {
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/admin-api/photobook/custom-requests/41') {
+          return new Response(JSON.stringify({ ...baseRequest, status: 'AWAITING_PAYMENT', linkedPhotobookProjectId: 77 }), { status: 200 });
+        }
+        return new Response('{}', { status: 404 });
+      }));
+
+      render(<CustomPhotobookRequestDetailPage params={Promise.resolve({ id: '41' })} />);
+
+      const revision = await screen.findByRole('region', { name: 'Revisión interna del photobook' });
+      expect(screen.queryByRole('button', { name: /Preparación de cubierta/ })).toBeNull();
+      const panel = screen.getByTestId('proposal-panel');
+      expect(panel.compareDocumentPosition(revision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 
   describe('internal revision access', () => {
