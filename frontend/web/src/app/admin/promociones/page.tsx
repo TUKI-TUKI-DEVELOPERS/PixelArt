@@ -17,6 +17,11 @@ import {
   type PhotobookSelection,
   type PhotobookTheme,
 } from "@/lib/promotions/eligibility";
+import AdminPage from "@/components/admin/AdminPage";
+import PageHeader from "@/components/admin/PageHeader";
+import StatGrid from "@/components/admin/StatGrid";
+import DataTable, { ShowBelow, type DataTableColumn } from "@/components/admin/DataTable";
+import styles from "./page.module.css";
 
 const API = "";
 
@@ -76,6 +81,19 @@ function legacyTargetLabel(p: AdminPromotion, catalogBooks: CatalogBook[]) {
   }
   const book = catalogBooks.find((b) => b.id === p.targetId);
   return book ? `Libro: ${book.name}` : `Libro #${p.targetId}`;
+}
+
+function formatShortDate(iso: string) {
+  return new Date(iso).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function StatusBadge({ promo }: { promo: AdminPromotion }) {
+  const st = promoStatus(promo);
+  return (
+    <span style={{ display: "inline-flex", padding: "4px 10px", borderRadius: "20px", background: st.bg, color: st.text, fontSize: "12px", fontWeight: 700, whiteSpace: "nowrap" }}>
+      {st.label}
+    </span>
+  );
 }
 
 function targetLabel(p: AdminPromotion, catalogBooks: CatalogBook[], categories: PersonalizedCategory[], themes: PhotobookTheme[]) {
@@ -265,31 +283,89 @@ export default function PromocionesPage() {
   const upcomingCount = promos.filter((p) => promoStatus(p).label === "Próxima").length;
   const expiredCount  = promos.filter((p) => promoStatus(p).label === "Expirada").length;
 
+  const targetOf = (p: AdminPromotion) => targetLabel(p, catalogBooks, categories, themes);
+
+  function renderActions(p: AdminPromotion) {
+    return (
+      <>
+        <button
+          onClick={() => openEdit(p)}
+          style={{ padding: "6px 14px", borderRadius: "8px", border: "1px solid #e5e7eb", background: "#fff", color: "#374151", fontSize: "13px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
+        >
+          Editar
+        </button>
+        <button
+          onClick={() => setDeleteTarget(p)}
+          disabled={deleting === p.id}
+          style={{ padding: "6px 14px", borderRadius: "8px", border: "none", background: "#fee2e2", color: "#991b1b", fontSize: "13px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: deleting === p.id ? 0.5 : 1 }}
+        >
+          {deleting === p.id ? "..." : "Eliminar"}
+        </button>
+      </>
+    );
+  }
+
+  const columns: DataTableColumn<AdminPromotion>[] = [
+    {
+      key: "code",
+      header: "Código",
+      cell: (p) => (
+        <>
+          {p.code ? (
+            <code style={{ fontSize: "14px", fontWeight: 700, color: "#111", background: "#f3f4f6", padding: "3px 8px", borderRadius: "6px" }}>{p.code}</code>
+          ) : (
+            <div>
+              <div style={{ fontSize: "14px", fontWeight: 600, color: "#111" }}>{p.label}</div>
+              <div style={{ fontSize: "11px", color: "#9ca3af" }}>Sin código · ya no descuenta</div>
+            </div>
+          )}
+          {/* Tablet: "Aplica a" folds in here. */}
+          <ShowBelow breakpoint="desktop"><div className={styles.foldedTarget}>{targetOf(p)}</div></ShowBelow>
+        </>
+      ),
+      skeletonWidth: 160,
+    },
+    { key: "target", header: "Aplica a", cell: (p) => <div style={{ fontSize: "13px", color: "#6b7280" }}>{targetOf(p)}</div>, hideBelow: "desktop", skeletonWidth: 140 },
+    {
+      key: "discount",
+      header: "Descuento",
+      cell: (p) => (
+        <div style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: "20px", background: "#ede9fe", color: "#5b21b6", fontSize: "13px", fontWeight: 700, whiteSpace: "nowrap" }}>
+          {formatDiscount(p)}
+        </div>
+      ),
+      skeletonWidth: 70,
+    },
+    {
+      key: "validity",
+      header: "Vigencia",
+      cell: (p) => (
+        <>
+          <div style={{ fontSize: "12px", color: "#374151", whiteSpace: "nowrap" }}>{formatShortDate(p.validFrom)}</div>
+          <div style={{ fontSize: "11px", color: "#9ca3af", whiteSpace: "nowrap" }}>→ {formatShortDate(p.validUntil)}</div>
+        </>
+      ),
+      skeletonWidth: 160,
+    },
+    { key: "status", header: "Estado", cell: (p) => <StatusBadge promo={p} />, skeletonWidth: 70 },
+    { key: "actions", header: "", cell: (p) => <div className={styles.rowActions}>{renderActions(p)}</div>, skeletonWidth: 60 },
+  ];
+
   return (
-    <div style={{ padding: "32px" }}>
+    <AdminPage>
       <style>{`@keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.35}}`}</style>
 
-      {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "28px" }}>
-        <div>
-          <h1 style={{ margin: "0 0 4px", fontSize: "28px", fontWeight: 800, color: "#111" }}>Promociones</h1>
-          <p style={{ margin: 0, fontSize: "14px", color: "#6b7280" }}>
-            Códigos de descuento para libros personalizados y photobooks, con rango de fechas
-          </p>
-        </div>
-        <button
-          onClick={openCreate}
-          style={{
-            display: "flex", alignItems: "center", gap: "8px",
-            padding: "10px 20px", borderRadius: "10px", border: "none",
-            background: "#111", color: "#fff", fontSize: "14px",
-            fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-          Nueva Promoción
-        </button>
-      </div>
+      <PageHeader
+        title="Promociones"
+        subtitle="Códigos de descuento para libros personalizados y photobooks, con rango de fechas"
+        spacing={28}
+        actions={
+          <button onClick={openCreate} className={styles.primaryButton}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+            Nueva Promoción
+          </button>
+        }
+      />
 
       {loadError && (
         <div role="alert" style={{ padding: "12px 16px", borderRadius: "8px", background: "#fee2e2", color: "#991b1b", fontSize: "13px", fontWeight: 600, marginBottom: "20px" }}>
@@ -298,127 +374,52 @@ export default function PromocionesPage() {
       )}
 
       {/* KPIs */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px", marginBottom: "28px" }}>
-        <div style={{ background: "#d1fae5", borderRadius: "12px", padding: "20px 24px" }}>
-          <div style={{ fontSize: "32px", fontWeight: 800, color: "#065f46" }}>{activeCount}</div>
-          <div style={{ fontSize: "13px", color: "#065f46", marginTop: "2px" }}>Activas ahora</div>
-        </div>
-        <div style={{ background: "#dbeafe", borderRadius: "12px", padding: "20px 24px" }}>
-          <div style={{ fontSize: "32px", fontWeight: 800, color: "#1e40af" }}>{upcomingCount}</div>
-          <div style={{ fontSize: "13px", color: "#1e40af", marginTop: "2px" }}>Próximas</div>
-        </div>
-        <div style={{ background: "#f3f4f6", borderRadius: "12px", padding: "20px 24px" }}>
-          <div style={{ fontSize: "32px", fontWeight: 800, color: "#374151" }}>{expiredCount}</div>
-          <div style={{ fontSize: "13px", color: "#374151", marginTop: "2px" }}>Expiradas / Inactivas</div>
-        </div>
-      </div>
+      <StatGrid
+        label="Resumen de promociones"
+        variant="compact"
+        items={[
+          { label: "Activas ahora", value: activeCount, color: "#065f46", background: "#d1fae5" },
+          { label: "Próximas", value: upcomingCount, color: "#1e40af", background: "#dbeafe" },
+          { label: "Expiradas / Inactivas", value: expiredCount, color: "#374151", background: "#f3f4f6" },
+        ]}
+      />
 
       {/* Tabla */}
       {loading ? (
-        <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: "#f9fafb" }}>
-                {["Código", "Aplica a", "Descuento", "Vigencia", "Estado", ""].map((h) => (
-                  <th key={h} style={{ textAlign: "left", padding: "12px 16px", fontSize: "11px", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", borderBottom: "1px solid #e5e7eb" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: 4 }).map((_, i) => (
-                <tr key={i} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                  {[160, 140, 70, 160, 70, 60].map((w, j) => (
-                    <td key={j} style={{ padding: "14px 16px" }}>
-                      <div style={{ height: 13, width: w, borderRadius: 4, background: "#f0f0f0", animation: "sk-pulse 1.4s ease-in-out infinite", animationDelay: `${i * 0.06}s` }} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable label="Promociones" columns={columns} rows={[]} rowKey={(p) => p.id} card={() => ({})} loading skeletonRows={4} />
       ) : promos.length === 0 ? (
-        <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", padding: "64px", textAlign: "center" }}>
+        <div className={styles.empty}>
           <div style={{ fontSize: "40px", marginBottom: "12px" }}>🏷️</div>
           <div style={{ fontSize: "16px", fontWeight: 700, color: "#111", marginBottom: "6px" }}>Sin promociones</div>
           <div style={{ fontSize: "14px", color: "#9ca3af" }}>Crea el primer código de promoción</div>
         </div>
       ) : (
-        <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: "#f9fafb" }}>
-                {["Código", "Aplica a", "Descuento", "Vigencia", "Estado", ""].map((h) => (
-                  <th key={h} style={{ textAlign: "left", padding: "12px 16px", fontSize: "11px", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", borderBottom: "1px solid #e5e7eb" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {promos.map((p) => {
-                const st = promoStatus(p);
-                return (
-                  <tr key={p.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                    <td style={{ padding: "14px 16px" }}>
-                      {p.code ? (
-                        <code style={{ fontSize: "14px", fontWeight: 700, color: "#111", background: "#f3f4f6", padding: "3px 8px", borderRadius: "6px" }}>{p.code}</code>
-                      ) : (
-                        <div>
-                          <div style={{ fontSize: "14px", fontWeight: 600, color: "#111" }}>{p.label}</div>
-                          <div style={{ fontSize: "11px", color: "#9ca3af" }}>Sin código · ya no descuenta</div>
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <div style={{ fontSize: "13px", color: "#6b7280" }}>{targetLabel(p, catalogBooks, categories, themes)}</div>
-                    </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <div style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: "20px", background: "#ede9fe", color: "#5b21b6", fontSize: "13px", fontWeight: 700 }}>
-                        {formatDiscount(p)}
-                      </div>
-                    </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <div style={{ fontSize: "12px", color: "#374151" }}>
-                        {new Date(p.validFrom).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" })}
-                      </div>
-                      <div style={{ fontSize: "11px", color: "#9ca3af" }}>
-                        → {new Date(p.validUntil).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" })}
-                      </div>
-                    </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <span style={{ display: "inline-flex", padding: "4px 10px", borderRadius: "20px", background: st.bg, color: st.text, fontSize: "12px", fontWeight: 700 }}>
-                        {st.label}
-                      </span>
-                    </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <button
-                          onClick={() => openEdit(p)}
-                          style={{ padding: "6px 14px", borderRadius: "8px", border: "1px solid #e5e7eb", background: "#fff", color: "#374151", fontSize: "13px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
-                        >
-                          Editar
-                        </button>
-                        <button
-                          onClick={() => setDeleteTarget(p)}
-                          disabled={deleting === p.id}
-                          style={{ padding: "6px 14px", borderRadius: "8px", border: "none", background: "#fee2e2", color: "#991b1b", fontSize: "13px", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: deleting === p.id ? 0.5 : 1 }}
-                        >
-                          {deleting === p.id ? "..." : "Eliminar"}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Promociones"
+          columns={columns}
+          rows={promos}
+          rowKey={(p) => p.id}
+          card={(p) => ({
+            title: p.code ?? p.label,
+            badge: <StatusBadge promo={p} />,
+            subtitle: p.code ? (p.label && p.label !== p.code ? p.label : undefined) : "Sin código · ya no descuenta",
+            amount: formatDiscount(p),
+            meta: (
+              <>
+                <span className={styles.cardChip}>{targetOf(p)}</span>
+                <span className={styles.cardChip}>{formatShortDate(p.validFrom)} → {formatShortDate(p.validUntil)}</span>
+              </>
+            ),
+            actions: renderActions(p),
+          })}
+        />
       )}
 
       {/* Banner del sitio */}
       {bannerLoaded && (
         <div style={{ marginTop: "32px" }}>
           <h2 style={{ margin: "0 0 16px", fontSize: "18px", fontWeight: 700, color: "#111" }}>Banner del sitio</h2>
-          <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", padding: "24px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", alignItems: "start" }}>
+          <div className={styles.bannerGrid}>
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <label style={labelStyle}>Texto del banner</label>
@@ -775,7 +776,7 @@ export default function PromocionesPage() {
           </div>
         </div>
       )}
-    </div>
+    </AdminPage>
   );
 }
 

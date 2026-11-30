@@ -34,4 +34,26 @@ describe('photobook project print output controls', () => {
     expect(screen.queryByRole('button', { name: /CMYK/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /wrap|lomo/i })).toBeNull();
   });
+
+  it('lists the client data as label/value pairs that wrap instead of clipping', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/render')) return Response.json({}, { status: 404 });
+      if (url.includes('/projects/8')) return Response.json({ ...project, customerPhone: '+51 999 111 222', deliveryAddress: 'Av. Ejército 123', deliveryCity: 'Arequipa', status: 'CONFIRMED', hasPaymentProof: false, orderId: null });
+      return Response.json({});
+    }));
+
+    render(<PhotobookProjectPage />);
+    const list = (await screen.findByRole('region', { name: 'Datos del cliente' })).querySelector('dl');
+    expect(list).toBeTruthy();
+    const pairs = Array.from(list!.children).map((item) => [item.querySelector('dt')?.textContent, item.querySelector('dd')?.textContent]);
+    expect(pairs).toEqual([
+      ['Email', 'cliente@example.com'],
+      ['Teléfono', '+51 999 111 222'],
+      ['Dirección', 'Av. Ejército 123, Arequipa'],
+      ['Fecha deseada', '—'],
+      ['Dimensiones', 'Estándar'],
+    ]);
+    expect(screen.getByRole('button', { name: 'Crear orden + link de pago' })).toBeTruthy();
+  });
 });

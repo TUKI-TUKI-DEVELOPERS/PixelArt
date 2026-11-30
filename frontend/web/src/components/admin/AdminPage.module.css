@@ -1,0 +1,17 @@
+/* Page padding: mobile < 768px, tablet 768–1023px, desktop ≥ 1024px. */
+.page {
+  min-width: 0;
+  padding: 32px;
+}
+
+@media (max-width: 1023px) {
+  .page {
+    padding: 24px;
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding: 16px;
+  }
+}

@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { tokens } from "@/lib/design-tokens";
 import { downloadPdf } from "@/lib/download";
+import InfoGrid from "@/components/admin/InfoGrid";
+import styles from "./page.module.css";
 
 const outputActionStyle = { padding: "8px 12px", borderRadius: "6px", border: `1px solid ${tokens.colors.neutral.surface.border}`, background: tokens.colors.neutral.surface.base, color: tokens.colors.neutral.text.secondary, fontSize: "12px", fontWeight: 600, cursor: "pointer", fontFamily: tokens.fonts.body };
 
@@ -94,7 +96,7 @@ export default function ProyectoDetallePage() {
   const st = STATUS_MAP_PB[data.status] ?? { bg: "#f3f4f6", text: "#374151", label: data.status };
 
   return (
-    <div style={{ padding: "32px", maxWidth: "1100px" }}>
+    <div className={styles.page}>
 
       {/* ── Lightbox ── */}
       {lightbox && (
@@ -118,9 +120,9 @@ export default function ProyectoDetallePage() {
       )}
 
       {/* ── Header ── */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "16px", marginBottom: "20px", flexWrap: "wrap" }}>
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
+      <div className={styles.header}>
+        <div className={styles.heading}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px", flexWrap: "wrap" }}>
             <span style={{ fontSize: "12px", color: "#9ca3af", fontWeight: 500 }}>Proyecto #{data.id}</span>
             <span style={{ display: "inline-block", padding: "2px 10px", borderRadius: "6px", background: st.bg, color: st.text, fontSize: "11px", fontWeight: 700 }}>{st.label}</span>
             {data.orderId && (
@@ -130,7 +132,7 @@ export default function ProyectoDetallePage() {
               </Link>
             )}
           </div>
-          <h1 style={{ margin: 0, fontSize: "26px", fontWeight: 800, color: "#111" }}>{data.customerFullName ?? data.customerEmail}</h1>
+          <h1 style={{ margin: 0, fontSize: "26px", fontWeight: 800, color: "#111", overflowWrap: "anywhere" }}>{data.customerFullName ?? data.customerEmail}</h1>
         </div>
         {/* Resumen de precio */}
         <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "10px", padding: "12px 20px", textAlign: "right", flexShrink: 0 }}>
@@ -140,25 +142,23 @@ export default function ProyectoDetallePage() {
       </div>
 
       {/* ── Info strip ── */}
-      <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
+      <section aria-labelledby="project-client-title" style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", marginBottom: "24px", overflow: "hidden" }}>
         <div style={{ padding: "16px 20px", borderBottom: "1px solid #f3f4f6" }}>
-          <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Datos del cliente</span>
+          <h2 id="project-client-title" style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#111" }}>Datos del cliente</h2>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)" }}>
-          {[
-            { label: "Email",          value: data.customerEmail },
-            { label: "Teléfono",       value: data.customerPhone ?? "—" },
-            { label: "Dirección",      value: [data.deliveryAddress, data.deliveryDistrict, data.deliveryCity, data.deliveryDepartment, data.deliveryRegion].filter(Boolean).join(", ") || "—" },
-            { label: "Fecha deseada",  value: data.desiredDeliveryDate ?? "—" },
-            { label: "Dimensiones",    value: data.customWidthCm && data.customHeightCm ? `${data.customWidthCm} × ${data.customHeightCm} cm` : "Estándar" },
-          ].map((field, i, arr) => (
-            <div key={field.label} style={{ padding: "14px 20px", borderRight: i < arr.length - 1 ? "1px solid #f3f4f6" : "none" }}>
-              <div style={{ fontSize: "11px", fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: "5px" }}>{field.label}</div>
-              <div style={{ fontSize: "13px", fontWeight: 600, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={field.value}>{field.value}</div>
-            </div>
-          ))}
+        <div className={styles.infoBody}>
+          <InfoGrid
+            minColumnWidth={150}
+            items={[
+              { label: "Email",         value: data.customerEmail, full: "mobile" },
+              { label: "Teléfono",      value: data.customerPhone ?? "—" },
+              { label: "Dirección",     value: [data.deliveryAddress, data.deliveryDistrict, data.deliveryCity, data.deliveryDepartment, data.deliveryRegion].filter(Boolean).join(", ") || "—", full: "mobile" },
+              { label: "Fecha deseada", value: data.desiredDeliveryDate ?? "—" },
+              { label: "Dimensiones",   value: data.customWidthCm && data.customHeightCm ? `${data.customWidthCm} × ${data.customHeightCm} cm` : "Estándar" },
+            ]}
+          />
         </div>
-      </div>
+      </section>
 
       {/* ── Título de portada ── */}
       {data.coverTitle && (
@@ -174,7 +174,7 @@ export default function ProyectoDetallePage() {
       )}
 
       {/* ── Páginas con fotos ── */}
-      <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", padding: "20px 24px", marginBottom: "24px" }}>
+      <div className={styles.contentCard}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "20px" }}>
           <span style={{ fontSize: "15px", fontWeight: 700, color: "#111" }}>Contenido del photobook</span>
           <span style={{ fontSize: "11px", fontWeight: 600, color: "#6b7280", background: "#f3f4f6", borderRadius: "999px", padding: "1px 8px" }}>{data.pages.length} páginas</span>
@@ -184,7 +184,7 @@ export default function ProyectoDetallePage() {
           // 22x22cm por defecto, o las dimensiones personalizadas del proyecto.
           const pageAspectRatio = `${data.customWidthCm ?? 22} / ${data.customHeightCm ?? 22}`;
           return (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px" }}>
+        <div className={styles.pagesGrid}>
           {data.pages.map((p) => {
             // Construir lista de URLs + crop en orden de slotIndex
             const sorted = [...p.slots].sort((a, b) => a.slotIndex - b.slotIndex);
@@ -244,7 +244,7 @@ export default function ProyectoDetallePage() {
       {data.status === "CONVERTED_TO_ORDER" && (
         <section aria-label="Archivos para imprenta" style={{ border: "1px solid #e0e0e0", borderRadius: "10px", marginBottom: "24px", background: "#fff", fontFamily: "Montserrat, sans-serif" }}>
           <div style={{ padding: "16px 20px", borderBottom: "1px solid #eeeeee", color: "#2d8fd5", fontSize: "15px", fontWeight: 700 }}>Archivos para imprenta</div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px", padding: "16px 20px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px", padding: "16px 20px" }}>
             <div role="group" aria-label="Standard RGB" style={{ display: "grid", gap: "8px", alignContent: "start" }}>
               <strong style={{ color: "#444", fontSize: "13px" }}>Standard RGB</strong>
               {renderFiles?.isLegacyCombined ? <><button style={outputActionStyle} onClick={() => renderFiles.legacyCombinedUrl && downloadFile(renderFiles.legacyCombinedUrl, `photobook_${id}_legacy-combinado.pdf`)}>Archivo anterior: tapa e interior juntos</button><p style={{ margin: 0, fontSize: "11px", color: "#6b7280" }}>Este archivo anterior contiene la tapa y el interior juntos. Para imprenta, usa las exportaciones CMYK desde la orden.</p></> : <>
@@ -257,7 +257,7 @@ export default function ProyectoDetallePage() {
       )}
 
       {data.status === "CONFIRMED" && !paymentLink && (
-        <div style={{ borderRadius: "14px", background: "linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)", border: "1px solid #bfdbfe", padding: "24px 28px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "24px" }}>
+        <div className={styles.readyCta}>
           <div>
             <div style={{ fontSize: "15px", fontWeight: 800, color: "#1e40af", marginBottom: "4px" }}>Listo para procesar</div>
             <div style={{ fontSize: "13px", color: "#6b7280", maxWidth: "480px" }}>
@@ -267,7 +267,8 @@ export default function ProyectoDetallePage() {
           <button
             disabled={creating}
             onClick={createOrder}
-            style={{ flexShrink: 0, padding: "14px 28px", borderRadius: "10px", border: "none", background: creating ? "#93c5fd" : "#2563eb", color: "#fff", fontSize: "14px", fontWeight: 700, cursor: creating ? "wait" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", boxShadow: "0 4px 14px rgba(37,99,235,0.3)" }}
+            className={styles.readyCtaButton}
+            style={{ background: creating ? "#93c5fd" : "#2563eb", cursor: creating ? "wait" : "pointer" }}
           >
             {creating ? "Creando..." : "Crear orden + link de pago"}
           </button>
@@ -280,7 +281,7 @@ export default function ProyectoDetallePage() {
           <div style={{ width: "40px", height: "40px", borderRadius: "50%", background: "#16a34a", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>
           </div>
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: "1 1 220px", minWidth: 0 }}>
             <div style={{ fontSize: "14px", fontWeight: 800, color: "#15803d" }}>Pago recibido — link inhabilitado</div>
             <div style={{ fontSize: "12px", color: "#6b7280", marginTop: "3px" }}>El cliente subió su comprobante. El link de pago fue revocado automáticamente.</div>
           </div>

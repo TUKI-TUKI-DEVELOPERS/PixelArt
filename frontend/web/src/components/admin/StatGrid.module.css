@@ -1,0 +1,158 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+}
+
+.grid[data-variant="compact"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* ── Default tile: white card with a colored left accent ─────────── */
+
+.tile {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px 24px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 12px 0 0 12px;
+  background: var(--stat-color);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+
+.label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  overflow-wrap: break-word;
+}
+
+.value {
+  margin-bottom: 4px;
+  font-size: 30px;
+  font-weight: 800;
+  color: #111;
+  line-height: 1;
+}
+
+.hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--stat-color);
+}
+
+.icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--stat-color);
+  opacity: 0.25;
+}
+
+/* ── Compact tile: colored background, value above label ─────────── */
+
+.grid[data-variant="compact"] .tile {
+  display: block;
+  background: var(--stat-bg);
+  border: 0;
+  color: var(--stat-color);
+}
+
+.grid[data-variant="compact"] .body {
+  display: flex;
+  flex-direction: column;
+}
+
+.grid[data-variant="compact"] .value {
+  order: -1;
+  margin: 0;
+  font-size: 32px;
+  line-height: normal;
+  color: inherit;
+}
+
+.grid[data-variant="compact"] .label {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Tablet and mobile: default tiles go 2 × 2. */
+@media (max-width: 1023px) {
+  .grid[data-variant="default"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .grid {
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .tile {
+    gap: 8px;
+    padding: 12px 12px 12px 16px;
+  }
+
+  .icon {
+    display: none;
+  }
+
+  .label {
+    margin-bottom: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+
+  .value {
+    font-size: 26px;
+    line-height: 1.1;
+  }
+
+  .grid[data-variant="compact"] {
+    gap: 8px;
+  }
+
+  .grid[data-variant="compact"] .tile {
+    padding: 10px;
+  }
+
+  .grid[data-variant="compact"] .value {
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  .grid[data-variant="compact"] .label {
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+}

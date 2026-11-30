@@ -1,0 +1,70 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 7px 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #374151;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip[data-active] {
+  border: none;
+  background: #111;
+  color: #fff;
+}
+
+.count {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #6b7280;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.chip[data-active] .count {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.count[data-urgent] {
+  background: #ef4444;
+  color: #fff;
+}
+
+/* Mobile: one row that scrolls sideways, bleeding to the screen edges. */
+@media (max-width: 767px) {
+  .row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -16px 16px;
+    padding: 0 16px 2px;
+    scroll-padding-inline: 16px;
+    scrollbar-width: none;
+  }
+
+  .row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chip {
+    padding: 7px 12px;
+  }
+}

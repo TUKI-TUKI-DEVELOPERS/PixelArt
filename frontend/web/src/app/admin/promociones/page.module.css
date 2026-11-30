@@ -1,0 +1,71 @@
+.primaryButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 10px;
+  background: #111;
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.empty {
+  padding: 64px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  text-align: center;
+}
+
+.rowActions {
+  display: flex;
+  gap: 8px;
+}
+
+.foldedTarget {
+  margin-top: 4px;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.cardChip {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Site banner: form and preview side by side; one column on mobile. */
+.bannerGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+  padding: 24px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.bannerGrid > * {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .empty {
+    padding: 40px 16px;
+  }
+
+  .bannerGrid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 16px;
+  }
+}

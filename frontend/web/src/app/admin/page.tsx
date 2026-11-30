@@ -2,7 +2,10 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-
+import AdminPage from "@/components/admin/AdminPage";
+import StatGrid from "@/components/admin/StatGrid";
+import DataTable, { ShowBelow, type DataTableColumn } from "@/components/admin/DataTable";
+import styles from "./page.module.css";
 
 type Order = {
   id: number;
@@ -28,6 +31,7 @@ type FeedbackRecord = {
 const INACTIVE_STATUSES = ["DELIVERED", "CANCELLED", "REJECTED"];
 
 const STATUS_MAP: Record<string, { bg: string; text: string; label: string }> = {
+  CONFIGURING_PHOTOBOOK:  { bg: "#f3f4f6", text: "#4b5563",  label: "Configurando photobook" },
   AWAITING_PAYMENT_PROOF: { bg: "#fef3c7", text: "#92400e",  label: "Esperando Pago"   },
   UNDER_PAYMENT_REVIEW:   { bg: "#dbeafe", text: "#1e40af",  label: "Revisando Pago"   },
   PAYMENT_VERIFIED:       { bg: "#d1fae5", text: "#065f46",  label: "Pago Verificado"  },
@@ -45,6 +49,51 @@ function formatPrice(cents: number) {
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" });
 }
+
+function ChannelBadge({ order }: { order: Order }) {
+  const isCustom = order.channel === "CUSTOM_BOOK";
+  return (
+    <span style={{ fontSize: "11px", fontWeight: 600, padding: "3px 8px", borderRadius: "5px", background: isCustom ? "#fef3c7" : "#dbeafe", color: isCustom ? "#92400e" : "#1e40af", whiteSpace: "nowrap" }}>
+      {isCustom ? "Libro" : "Photo"}
+    </span>
+  );
+}
+
+function StatusBadge({ order }: { order: Order }) {
+  const status = STATUS_MAP[order.status] ?? { bg: "#f3f4f6", text: "#374151", label: order.status };
+  return <span style={{ display: "inline-block", padding: "3px 8px", borderRadius: "5px", background: status.bg, color: status.text, fontSize: "11px", fontWeight: 600 }}>{status.label}</span>;
+}
+
+const RECENT_COLUMNS: DataTableColumn<Order>[] = [
+  {
+    key: "id",
+    header: "#",
+    cell: (order) => (
+      <>
+        <Link href={`/admin/ordenes/${order.id}`} style={{ color: "#111", textDecoration: "none" }}>#{order.id}</Link>
+        {/* Tablet: the type column folds in here so Estado keeps its room. */}
+        <ShowBelow breakpoint="desktop"><span className={styles.foldedBadge}><ChannelBadge order={order} /></span></ShowBelow>
+      </>
+    ),
+    style: { fontSize: "13px", fontWeight: 600, color: "#111" },
+  },
+  {
+    key: "customer",
+    header: "Cliente",
+    cell: (order) => order.customerFullName,
+    style: { fontSize: "13px", color: "#374151", maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  },
+  { key: "type", header: "Tipo", cell: (order) => <ChannelBadge order={order} />, hideBelow: "desktop" },
+  { key: "amount", header: "Monto", cell: (order) => formatPrice(order.totalAmountCents), style: { fontSize: "13px", color: "#374151", fontWeight: 500, whiteSpace: "nowrap" } },
+  { key: "status", header: "Estado", cell: (order) => <StatusBadge order={order} /> },
+  {
+    key: "age",
+    header: "Espera",
+    cell: (order) => timeAgo(order.createdAt).text,
+    hideBelow: "desktop",
+    style: (order) => ({ fontSize: "12px", fontWeight: 600, color: timeAgo(order.createdAt).color }),
+  },
+];
 
 function timeAgo(iso: string): { text: string; color: string } {
   const ms   = Date.now() - new Date(iso).getTime();
@@ -137,23 +186,14 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div style={{ padding: "32px" }}>
+    <AdminPage>
       <style>{`@keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.35}}`}</style>
 
       {/* KPIs */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", marginBottom: "28px" }}>
-        {STATS.map((stat, i) => (
-          <div key={stat.label} style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", padding: "20px 24px", display: "flex", alignItems: "flex-start", gap: "16px", overflow: "hidden", position: "relative" }}>
-            <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "4px", background: stat.color, borderRadius: "12px 0 0 12px" }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: "12px", fontWeight: 600, color: "#9ca3af", marginBottom: "6px", textTransform: "uppercase", letterSpacing: "0.4px" }}>{stat.label}</div>
-              <div style={{ fontSize: "30px", fontWeight: 800, color: "#111", lineHeight: 1, marginBottom: "4px" }}>{stat.value}</div>
-              <div style={{ fontSize: "12px", color: stat.color, fontWeight: 600 }}>{stat.change}</div>
-            </div>
-            <div style={{ color: stat.color, opacity: 0.25, flexShrink: 0, marginTop: "2px" }}>{KPI_ICONS[i]}</div>
-          </div>
-        ))}
-      </div>
+      <StatGrid
+        label="Indicadores"
+        items={STATS.map((stat, i) => ({ label: stat.label, value: stat.value, hint: stat.change, color: stat.color, icon: KPI_ICONS[i] }))}
+      />
 
       {/* Requiere tu atención — horizontal strip */}
       <div style={{ marginBottom: "24px" }}>
@@ -167,7 +207,7 @@ export default function DashboardPage() {
         </div>
 
         {loading ? (
-          <div style={{ display: "flex", gap: "12px" }}>
+          <div style={{ display: "flex", gap: "12px", overflow: "hidden" }}>
             {[...Array(3)].map((_, i) => (
               <div key={i} style={{ minWidth: "240px", height: "88px", borderRadius: "10px", background: "#f3f4f6", animation: "sk-pulse 1.4s ease-in-out infinite", flexShrink: 0 }} />
             ))}
@@ -221,10 +261,10 @@ export default function DashboardPage() {
       </div>
 
       {/* Órdenes Recientes — full width */}
-      <div style={{ background: "#fff", borderRadius: "12px", border: "1px solid #e5e7eb", padding: "24px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+      <div className={styles.panel}>
+        <div className={styles.panelHeader}>
           <h2 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#111" }}>Órdenes Recientes</h2>
-          <Link href="/admin/ordenes" style={{ fontSize: "13px", color: "#6b7280", textDecoration: "none", fontWeight: 500 }}>Ver todas →</Link>
+          <Link href="/admin/ordenes" style={{ fontSize: "13px", color: "#6b7280", textDecoration: "none", fontWeight: 500, whiteSpace: "nowrap" }}>Ver todas →</Link>
         </div>
 
         {loading ? (
@@ -236,41 +276,25 @@ export default function DashboardPage() {
         ) : recentOrders.length === 0 ? (
           <div style={{ textAlign: "center", padding: "40px 0", color: "#9ca3af", fontSize: "14px" }}>No hay órdenes aún</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                {["#", "Cliente", "Tipo", "Monto", "Estado", "Espera"].map((h) => (
-                  <th key={h} style={{ textAlign: "left", padding: "8px 12px", fontSize: "11px", fontWeight: 600, color: "#6b7280", borderBottom: "1px solid #f3f4f6", textTransform: "uppercase", letterSpacing: "0.5px" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {recentOrders.map((order) => {
-                const status = STATUS_MAP[order.status] ?? { bg: "#f3f4f6", text: "#374151", label: order.status };
-                const age    = timeAgo(order.createdAt);
-                return (
-                  <tr key={order.id} style={{ borderBottom: "1px solid #f9fafb" }}>
-                    <td style={{ padding: "11px 12px", fontSize: "13px", fontWeight: 600, color: "#111" }}>
-                      <Link href={`/admin/ordenes/${order.id}`} style={{ color: "#111", textDecoration: "none" }}>#{order.id}</Link>
-                    </td>
-                    <td style={{ padding: "11px 12px", fontSize: "13px", color: "#374151", maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{order.customerFullName}</td>
-                    <td style={{ padding: "11px 12px" }}>
-                      <span style={{ fontSize: "11px", fontWeight: 600, padding: "3px 8px", borderRadius: "5px", background: order.channel === "CUSTOM_BOOK" ? "#fef3c7" : "#dbeafe", color: order.channel === "CUSTOM_BOOK" ? "#92400e" : "#1e40af" }}>
-                        {order.channel === "CUSTOM_BOOK" ? "Libro" : "Photo"}
-                      </span>
-                    </td>
-                    <td style={{ padding: "11px 12px", fontSize: "13px", color: "#374151", fontWeight: 500 }}>{formatPrice(order.totalAmountCents)}</td>
-                    <td style={{ padding: "11px 12px" }}>
-                      <span style={{ display: "inline-block", padding: "3px 8px", borderRadius: "5px", background: status.bg, color: status.text, fontSize: "11px", fontWeight: 600 }}>{status.label}</span>
-                    </td>
-                    <td style={{ padding: "11px 12px", fontSize: "12px", fontWeight: 600, color: age.color }}>{age.text}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <DataTable
+            label="Órdenes recientes"
+            columns={RECENT_COLUMNS}
+            rows={recentOrders}
+            rowKey={(order) => order.id}
+            frame="none"
+            mobileLayout="rows"
+            look={{ headBackground: "transparent", headPadding: "8px 12px", cellPadding: "11px 12px", rowBorder: "#f9fafb" }}
+            headCellStyle={{ fontWeight: 600, borderBottom: "1px solid #f3f4f6", letterSpacing: "0.5px" }}
+            rowHref={(order) => `/admin/ordenes/${order.id}`}
+            rowLabel={(order) => `Ver orden #${order.id}`}
+            card={(order) => ({
+              title: `#${order.id} · ${order.customerFullName}`,
+              meta: <><ChannelBadge order={order} /><StatusBadge order={order} /></>,
+              amount: formatPrice(order.totalAmountCents),
+            })}
+          />
         )}
       </div>
-    </div>
+    </AdminPage>
   );
 }
